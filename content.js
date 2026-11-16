@@ -489,9 +489,11 @@
             + '&tl=' + encodeURIComponent(S.targetLang)
             + '&q=' + encodeURIComponent(text);
 
+        /* 超时 5 秒：Google 这个公共接口正常是几百毫秒，等 9 秒只会
+           让"原文兜底"来得太晚；限流失败靠重试 + 原文上屏兜底。 */
         for (let attempt = 0; attempt < 2; attempt++) {
             const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 9000);
+            const timer = setTimeout(() => ctrl.abort(), 5000);
             try {
                 const res = await fetch(url, { signal: ctrl.signal });
                 clearTimeout(timer);
@@ -553,8 +555,11 @@
         lastCaptionAt = Date.now();
     }
 
-    function record(original, translated) {
-        if (aiInterim) return;          // 识别的中间结果不进导出记录，等最终版
+    function record(original, translated, noRecord) {
+        /* 识别的中间结果不进导出记录，等最终版。
+           noRecord 由调用链在入队时定下，不看运行时的 aiInterim——
+           防抖队列会让中间结果的翻译晚于最终结果返回，届时标志已翻转。 */
+        if (noRecord) return;
         const t = videoEl && isFinite(videoEl.currentTime) ? videoEl.currentTime : 0;
         const last = recent[recent.length - 1];
         if (last && last.text === original) { last.tr = translated || last.tr; }
@@ -603,7 +608,7 @@
     let aiActive = false;       // 本轮识别是否已产出过字幕
     let aiLastAt = 0;           // 最后一次拿到识别结果的时间
     let aiLastText = '';        // 判重：识别结果常常一字不差地重复
-    let aiInterim = false;      // 当前这次渲染是不是"中间结果"（不进导出记录）
+    let aiInterim = false;      // 当前字幕是不是识别中间结果（导出过滤由 noRecord 参数负责）
     let aiStatus = null;        // 后台同步过来的运行状态
 
     /* ---- SPA 页面切换：整段状态重置，避免把上一页的字幕带过去 ---- */
@@ -966,25 +971,29 @@
      * =======================================================*/
     let debounceTimer = null;
 
-    function queueTranslate(text) {
+    function queueTranslate(text, noRecord) {
         clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => runTranslate(text), S.debounceDelay);
+        debounceTimer = setTimeout(() => runTranslate(text, !!noRecord), S.debounceDelay);
     }
 
-    async function runTranslate(text) {
+    async function runTranslate(text, noRecord) {
         const my = ++seq;
         if (isAlreadyTarget(text)) {
             render(text, '');
-            record(text, '');
+            record(text, '', noRecord);
             return;
         }
         const key = cacheKey(text);
         const cached = trCache.get(key);
         if (cached) {
             render(text, cached);
-            record(text, cached);
+            record(text, cached, noRecord);
             return;
         }
+        /* 译文后补：先把原文放上屏，译文回来再替换成双语。
+           翻译再慢（网络差、被限流），用户看到的也只是"暂时只有原文"，
+           而不是对着空白浮层干等。 */
+        render(text, '');
         if (cardEl) cardEl.classList.add('loading');
         let out = await translate(text);
 
@@ -1005,7 +1014,7 @@
         trCache.set(key, out);
         if (trCache.size > 400) trCache.delete(trCache.keys().next().value);
         render(text, out);
-        record(text, out);
+        record(text, out, noRecord);
     }
 
     /* =========================================================
@@ -1040,8 +1049,11 @@
         if (lag > 1000) aiLagMs = Math.min(20000, Math.max(1500, lag));
         aiCueAt = Math.max(0, (videoEl && videoEl.currentTime || 0) - aiLagMs / 1000);
 
-        // 这段文本没有页面 DOM 可依附，直接送入既有的翻译 → 渲染 → 导出管线
-        runTranslate(t);
+        /* 这段文本没有页面 DOM 可依附，直接送入既有的翻译 → 渲染 → 导出管线。
+           中间结果会不断被更新的版本顶掉，走防抖队列省掉多余的翻译请求；
+           最终结果立即翻译（runTranslate 内部先上原文、译文后补）。 */
+        if (final === false) queueTranslate(t, true);
+        else runTranslate(t);
     }
 
     /* 发现站内字幕就把 AI 关掉。同一个页面只提示一次，免得反复弹。 */

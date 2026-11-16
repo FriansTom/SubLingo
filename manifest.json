@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SubLingo · 双语字幕",
-  "version": "3.6.0",
+  "version": "3.7.0",
   "description": "为 YouTube、Bilibili、Twitch、Kick、TikTok 等视频网站提供实时双语字幕：站内 CC、本地 SRT/VTT，以及无字幕视频的本地 AI 语音识别。",
   "permissions": [
     "storage",

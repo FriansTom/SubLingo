@@ -8,9 +8,11 @@
  *   1. Whisper 的声学编码器固定按 30 秒窗口计算 —— 再短的音频
  *      成本也一样。所以不能每 100ms 就推理，必须按"句"聚合。
  *      代价就是首字延迟，这是模型本身的物理限制，不是实现问题。
+ *      切段长度按实测推理耗时自适应（segLimitMs），机器快段就短。
  *   2. 静音/纯音乐上 Whisper 会产生幻觉（凭空写出"谢谢观看"
  *      "请订阅频道"），必须过滤，否则用户会看到莫名其妙的字幕。
  *   3. 推理必须串行。同时跑两次会瞬间吃掉几百 MB 内存。
+ *      忙时切段进有界队列排队（submit/pump），不再让缓冲无界积压。
  * =======================================================*/
 
 import { env, pipeline } from './vendor/transformers.min.js';
@@ -19,16 +21,22 @@ const SR = 16000;
 const FRAME_MS = 100;          // Worklet 每批 100ms
 const SILENCE_CUT_MS = 500;    // 静音超过这个长度判定一句话结束
 const MIN_SPEECH_MS = 1100;    // 太短的片段不值得推理（编码器成本固定）
-const MAX_SEG_MS = 5000;       // 单段上限：窗口越短越容易只框住一句人声，
+const MAX_SEG_MS = 5000;       // 单段上限（基准值）：窗口越短越容易只框住一句人声，
                                // 否则直播间的 BGM 会和人声混在一起被当成音乐。
-                               // 但也不能低于一次推理的耗时，否则会排队积压。
-const HARD_CAP_MS = 15000;     // 推理跟不上时丢前半段，避免延迟和内存无限增长
+                               // 但也不能低于一次推理的耗时，否则会排队积压——
+                               // 实际生效的上限由 segLimitMs() 按实测推理耗时自适应。
+const SEG_FLOOR_MS = 2800;     // 自适应段长下限：再短就撑不起一次推理的节奏
+const SEG_CEIL_MS = 8000;      // 自适应段长上限：再长延迟就失控了
+const HARD_CAP_MS = 15000;     // 兜底：异常积压时丢前半段，避免延迟和内存无限增长
+const QUEUE_MAX = 2;           // 待推理队列深度：推理在忙时切段排队，
+                               // 而不是让缓冲一路涨到 HARD_CAP 再丢内容
 
 /* 实测：Whisper 的声学编码器固定按 30 秒窗口计算，所以单次推理
-   耗时与音频长短基本无关（tiny+q8+单线程 WASM 约 2.5–4 秒）。
-   机器跑得慢时就不出"中间结果"，只在句末算一次，避免 CPU 一直满载。 */
-const INTERIM_GAP_FAST = 2800;
-const INTERIM_GAP_SLOW = 999999;
+   耗时与音频长短基本无关（tiny+q8+单线程 WASM 约 2.5–4 秒，
+   base 约 4–11 秒且与输出长度正相关）。中间结果成本与最终结果相同，
+   所以只有推理够快的机器才做中间结果，避免 CPU 一直满载。 */
+const INTERIM_GAP_FAST = 1500;
+const INTERIM_COST_MAX = 2200; // 推理均耗超过这个值就不再做中间结果
 
 const MODELS = {
     tiny: 'onnx-community/whisper-tiny',
@@ -53,7 +61,9 @@ let lastFrameAt = 0;
 let lastSentText = '';
 let lastFinalAt = 0;
 let noiseFloor = 0.004;
-let lastCost = 0;              // 上一次推理耗时，用来判断这台机器跟不跟得上
+let lastCost = 0;              // 上一次推理耗时
+let costEma = 3800;            // 推理耗时指数滑动平均，自适应切句的依据
+let pending = [];              // 待推理队列（忙时切段排队，不再无界积压）
 let langHint = '';             // 从成功识别里沉淀下来的语种，auto 模式下降噪明显
 /* 页面切换（换直播间 / 换视频）时递增。推理是异步的，等结果回来时
    音频早就换成下一个主播了——用它把过期结果整段丢掉，不然上一场的话
@@ -277,31 +287,100 @@ function noteQuiet() {
     }
 }
 
-async function flush(final) {
-    if (!ready || busy) return;                 // 忙的时候让音频继续累积，下次一起算
+/* ---------------- 切段调度 ----------------
+   旧实现推理在忙时直接 return，音频一路堆到 HARD_CAP 再截断丢内容，
+   延迟和丢字都无上界。现在到点就切段、进有界队列排队，pump 串行消化。
+   段长按实测推理耗时自适应：机器快段就短（延迟低），机器慢段就长（不积压），
+   保证"段时长 ≥ 一次推理耗时"这个实时性条件始终成立。 */
+
+function segLimitMs() {
+    return Math.min(SEG_CEIL_MS, Math.max(SEG_FLOOR_MS, costEma * 1.25));
+}
+
+function concatAudio(a, b) {
+    const out = new Float32Array(a.length + b.length);
+    out.set(a, 0);
+    out.set(b, a.length);
+    return out;
+}
+
+function submit(job) {
+    /* 中间结果只保最新一版：后浪推前浪，队尾同为中间结果就直接替换 */
+    if (!job.final && pending.length && !pending[pending.length - 1].final) {
+        pending[pending.length - 1] = job;
+    } else {
+        pending.push(job);
+    }
+    /* 队列超限（推理持续跟不上）：把最旧的两段并成一段，保住内容、
+       延迟仍有上界；并完还超 12 秒才丢更早的音频——与 trimSpeech 同哲学 */
+    while (pending.length > QUEUE_MAX) {
+        const a = pending[0];
+        const b = pending[1];
+        const merged = concatAudio(a.audio, b.audio);
+        const keep = SR * 12;
+        const audio = merged.length > keep ? merged.slice(merged.length - keep) : merged;
+        pending[1] = {
+            audio,
+            avgRms: (a.avgRms * a.audio.length + b.avgRms * b.audio.length)
+                / (a.audio.length + b.audio.length || 1),
+            segMs: a.segMs + b.segMs,
+            final: b.final,
+            myGen: b.myGen
+        };
+        pending.shift();
+        post('LOG', { line: 'queue merge segMs=' + pending[0].segMs });
+    }
+    pump();
+}
+
+async function pump() {
+    if (!ready || busy) return;
+    busy = true;
+    while (pending.length) {
+        await flush(pending.shift());
+    }
+    busy = false;
+}
+
+function commit(final) {
     if (speechSamples < SR * 0.35) {            // 太短，直接丢掉
         if (final) resetSpeech();
         return;
     }
-
-    const audio = concatSpeech();
-    const avgRms = segFrames ? segRmsSum / segFrames : 0;
-    const segMs = Math.round((speechSamples / SR) * 1000);
     const myGen = gen;                          // 这一段的"归属"，回来时对一遍
+    const job = {
+        audio: concatSpeech(),
+        avgRms: segFrames ? segRmsSum / segFrames : 0,
+        segMs: Math.round((speechSamples / SR) * 1000),
+        final: !!final,
+        myGen
+    };
+    resetSpeech();
+    submit(job);
+}
 
-    if (final) resetSpeech();
-    else sinceInterimMs = 0;
+function interim() {
+    if (speechSamples < SR * 0.35) return;
+    sinceInterimMs = 0;
+    const myGen = gen;
+    submit({
+        audio: concatSpeech(),                  // 中间结果不切缓冲，整段重算做预览
+        avgRms: segFrames ? segRmsSum / segFrames : 0,
+        segMs: Math.round((speechSamples / SR) * 1000),
+        final: false,
+        myGen
+    });
+}
 
-    busy = true;
+async function flush(job) {
+    const { audio, avgRms, segMs, final, myGen } = job;
     let result;
     try {
         result = await transcribe(audio);
     } catch (e) {
-        busy = false;
         post('ERROR', { fatal: false, detail: '识别失败：' + (e.message || e) });
         return;
     }
-    busy = false;
 
     // 推理期间用户换了直播间/视频：这段结果是上一场的，直接扔掉
     if (myGen !== gen) {
@@ -309,6 +388,7 @@ async function flush(final) {
         return;
     }
     lastCost = result.cost;
+    costEma = costEma * 0.7 + result.cost * 0.3;
 
     let text = result.text;
 
@@ -413,20 +493,21 @@ function onFrame(f32) {
 
     // 句尾静音足够长 → 出最终结果
     if (silentMs >= SILENCE_CUT_MS && speechSamples >= SR * (MIN_SPEECH_MS / 1000)) {
-        flush(true);
+        commit(true);
         return;
     }
 
-    // 单段过长 → 强制断句，否则延迟会一路堆高
-    if (speechSamples >= SR * (MAX_SEG_MS / 1000)) {
-        flush(true);
+    // 单段过长 → 强制断句（段长按推理耗时自适应，慢机器自动拉长不积压）
+    if (speechSamples >= SR * (segLimitMs() / 1000)) {
+        commit(true);
         return;
     }
 
-    // 还在说，出一版中间结果让字幕跟上；机器慢（单次超过 2 秒）就不做中间结果
-    const gap = lastCost > 2000 ? INTERIM_GAP_SLOW : INTERIM_GAP_FAST;
-    if (speechSamples >= SR * (MIN_SPEECH_MS / 1000) && sinceInterimMs >= gap) {
-        flush(false);
+    // 还在说，出一版中间结果让字幕跟上；推理够快的机器才做
+    if (costEma <= INTERIM_COST_MAX
+        && speechSamples >= SR * (MIN_SPEECH_MS / 1000)
+        && sinceInterimMs >= INTERIM_GAP_FAST) {
+        interim();
     }
 }
 
@@ -434,7 +515,7 @@ function onFrame(f32) {
 setInterval(() => {
     if (!ready || speechSamples === 0) return;
     if (performance.now() - lastFrameAt < 700) return;
-    if (speechSamples >= SR * 0.5) flush(true);
+    if (speechSamples >= SR * 0.5) commit(true);
     else resetSpeech();
 }, 400);
 
@@ -518,7 +599,7 @@ self.onmessage = ev => {
         return;
     }
     if (m.type === 'FLUSH') {
-        flush(true);
+        commit(true);
         return;
     }
     /* 换页面了：把缓冲里的旧音频、语种锁定、判重状态全部作废。
@@ -526,6 +607,7 @@ self.onmessage = ev => {
     if (m.type === 'RESET') {
         gen++;
         resetSpeech();
+        pending = [];
         lastSentText = '';
         lastFinalAt = 0;
         langHint = '';
