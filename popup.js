@@ -12,6 +12,12 @@ const DEFAULTS = {
     bgColor: '#0B0B0D',
     bgOpacity: 62,
     showOriginal: true,
+    /* yield = 站内有字幕就用原生的（默认）；takeover = 完全接管，换成插件的双语 */
+    nativeMode: 'yield',
+    /* 与 content.js 的 DEFAULTS 保持一致：DeepL 免费版 key（:fx 结尾）。
+       仓库里默认留空 —— 在 popup「翻译引擎」里填自己的 key 才启用 DeepL，
+       不填也能用（浏览器内置 Translator + Google 免费接口）。 */
+    deeplKey: '',
     position: null,
     aiModel: 'base'
 };
@@ -111,6 +117,8 @@ function syncControls() {
     $('font-color').value = settings.fontColor;
     $('bg-color').value = settings.bgColor;
     $('show-original').checked = !!settings.showOriginal;
+    $('takeover-native').checked = settings.nativeMode !== 'yield';
+    $('deepl-key').value = settings.deeplKey || '';
 
     $('font-size-value').textContent = settings.fontSize;
     $('original-scale-value').textContent = settings.originalScale;
@@ -275,6 +283,20 @@ function bindEvents() {
     $('show-original').addEventListener('change', e => {
         settings.showOriginal = e.target.checked;
         persist({ showOriginal: e.target.checked });
+    });
+
+    // 接管站内字幕：开 = 隐藏站内字幕、用插件双语替换；关 = 站内有字幕时让位
+    $('takeover-native').addEventListener('change', e => {
+        const mode = e.target.checked ? 'takeover' : 'yield';
+        settings.nativeMode = mode;
+        persist({ nativeMode: mode });
+    });
+
+    // DeepL key（内置 Translator 不可用时的网络兜底）
+    $('deepl-key').addEventListener('input', e => {
+        const v = e.target.value.trim();
+        settings.deeplKey = v;
+        persist({ deeplKey: v });
     });
 
     // 本地字幕

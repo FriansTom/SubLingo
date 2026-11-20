@@ -352,6 +352,47 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
                 await setSession({ status: 'error', detail: msg.detail || '识别中断' });
             })();
             return;
+
+        /* ---------------- 翻译转发 ----------------
+           api-free.deepl.com 不返回 Access-Control-Allow-Origin，
+           内容脚本直连会被浏览器的 CORS 拦掉。Service Worker 拥有
+           host 权限，从这一侧 fetch 不受页面同源策略约束。
+           免费版 key 以 :fx 结尾，走 api-free；其余按付费版处理。 */
+        case 'TRANSLATE_DEEPL':
+            (async () => {
+                const key = String(msg.key || '').trim();
+                if (!key) { respond({ ok: false, error: 'no key' }); return; }
+                const host = key.endsWith(':fx') ? 'api-free.deepl.com' : 'api.deepl.com';
+                const body = {
+                    text: [String(msg.text || '')],
+                    target_lang: String(msg.targetLang || 'zh').toUpperCase()
+                };
+                const sl = String(msg.sourceLang || '').trim();
+                if (sl && sl !== 'auto') body.source_lang = sl.toUpperCase();
+
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 8000);
+                try {
+                    const res = await fetch('https://' + host + '/v2/translate', {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': 'DeepL-Auth-Key ' + key,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(body),
+                        signal: ctrl.signal
+                    });
+                    clearTimeout(timer);
+                    if (!res.ok) { respond({ ok: false, error: 'HTTP ' + res.status }); return; }
+                    const data = await res.json();
+                    const tr = data && data.translations && data.translations[0];
+                    respond({ ok: !!(tr && tr.text), text: (tr && tr.text) || '' });
+                } catch (e) {
+                    clearTimeout(timer);
+                    respond({ ok: false, error: String((e && e.message) || e) });
+                }
+            })();
+            return true;
     }
 });
 

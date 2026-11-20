@@ -26,9 +26,23 @@
         {
             id: 'bilibili', name: '哔哩哔哩',
             re: /(^|\.)(bilibili\.com|b23\.tv)$/,
-            roots: ['.bpx-player-subtitle-panel', '.bilibili-player-video-subtitle', '.bpx-player-subtitle'],
-            segs: ['.bpx-player-subtitle-panel-text', '.bilibili-player-video-subtitle span', '.bpx-player-subtitle-inner-text'],
-            hide: ['.bpx-player-subtitle-panel', '.bilibili-player-video-subtitle']
+            /* 2026 年新版播放器把字幕换成了 bili-subtitle-x-* 渲染器，
+               老选择器（bpx-player-subtitle-panel）在新播放器里根本不存在。
+               只认老选择器的后果实测有两层：一是读不到站内字幕文本，
+               二是 hideNative() 的隐形样式打不中节点，于是站内字幕和我方
+               浮层同时显示——画面上就是两条字幕叠在一起。 */
+            roots: [
+                '.bpx-player-subtitle-panel', '.bilibili-player-video-subtitle', '.bpx-player-subtitle',
+                '.bili-subtitle-x-subtitle-panel'
+            ],
+            segs: [
+                '.bpx-player-subtitle-panel-text', '.bilibili-player-video-subtitle span',
+                '.bpx-player-subtitle-inner-text', '.bili-subtitle-x-subtitle-panel-text'
+            ],
+            hide: [
+                '.bpx-player-subtitle-panel', '.bilibili-player-video-subtitle',
+                '.bili-subtitle-x-subtitle-panel', '.bili-subtitle-x-subtitle-panel-wrap'
+            ]
         },
         {
             id: 'twitch', name: 'Twitch',
@@ -149,6 +163,14 @@
         bgOpacity: 62,
         showOriginal: true,
         position: null,
+        /* 站内已有字幕时的处理方式：
+           yield    = 用原生的（默认）——不碰站内字幕，也不跑识别
+           takeover = 完全接管——把站内字幕隐形，位置让给双语浮层 */
+        nativeMode: 'yield',
+        /* DeepL API key（免费版以 :fx 结尾），在 popup「翻译引擎」里填。
+           默认留空 —— 留空就跳过 DeepL，直接用浏览器内置 Translator
+           和 Google 免费接口，不填任何 key 也能用。 */
+        deeplKey: '',
         /* 字幕框宽度（px）。null = 跟随视频宽度自动；
            Alt + 拖动浮层左右边缘后写入具体值 */
         width: null
@@ -175,6 +197,8 @@
         o.debounceDelay = clampNum(o.debounceDelay, 100, 2000, 420);
         o.enabled = !!o.enabled;
         o.showOriginal = !!o.showOriginal;
+        o.nativeMode = o.nativeMode === 'takeover' ? 'takeover' : 'yield';
+        o.deeplKey = String(o.deeplKey || '').trim();
         if (o.position && (typeof o.position.x !== 'number' || typeof o.position.y !== 'number')) o.position = null;
         const w = Number(o.width);
         o.width = (o.width === null || o.width === undefined || !isFinite(w) || w <= 0)
@@ -482,7 +506,75 @@
         return String(t || '').replace(/[\s\p{P}]/gu, '').toLowerCase();
     }
 
-    async function translate(text, slOverride) {
+    /* 翻译后端链：浏览器内置 Translator（本地，免费无限量）
+       → DeepL 免费版（background 转发，绕过 CORS）
+       → Google 公共端点（能直连的地区仍可免 key 用）
+       → 原文兜底（上层 render(text, '') 把原文留在屏上）。
+       任一后端出结果就返回，全失败返回空串。 */
+    async function translate(text, slOverride, localOnly) {
+        const local = await translateLocal(text, slOverride);
+        if (local) return local;
+        /* 中间结果（localOnly）不烧云端额度：本地模型没就绪时
+           先只显示原文，等这句定稿再用 DeepL 翻。 */
+        if (localOnly) return '';
+        const deepl = await translateDeepL(text, slOverride);
+        if (deepl) return deepl;
+        return translateGoogle(text, slOverride);
+    }
+
+    /* 内置 Translator API（Chrome 138+ / Edge 148+）：本地推理，
+       不联网、无字符额度。模型没下载好（availability 不是 available）
+       就直接跳过，绝不在字幕链路上等一次 GB 级下载。 */
+    let localTr = null;
+    let localTrPair = '';
+
+    async function translateLocal(text, slOverride) {
+        try {
+            if (typeof Translator === 'undefined') return '';
+            const tl = String(S.targetLang || 'zh').split('-')[0];
+            let sl = slOverride || S.sourceLang;
+            if (!sl || sl === 'auto') sl = guessSourceLang(text) || 'en';
+            sl = String(sl).split('-')[0];
+            if (sl === tl) return '';
+
+            const pair = sl + '>' + tl;
+            if (!localTr || localTrPair !== pair) {
+                const opt = { sourceLanguage: sl, targetLanguage: tl };
+                if (typeof Translator.availability === 'function') {
+                    const st = await Translator.availability(opt);
+                    if (st !== 'available') return '';
+                }
+                localTr = await Translator.create(opt);
+                localTrPair = pair;
+            }
+            return (await localTr.translate(String(text))) || '';
+        } catch (e) {
+            localTr = null;
+            localTrPair = '';
+            return '';
+        }
+    }
+
+    /* DeepL 免费版：内容脚本直连会被 CORS 拦（api-free.deepl.com
+       不回 Access-Control-Allow-Origin），交给 background 转发。 */
+    async function translateDeepL(text, slOverride) {
+        const key = String(S.deeplKey || '').trim();
+        if (!key) return '';
+        try {
+            const r = await chrome.runtime.sendMessage({
+                type: 'TRANSLATE_DEEPL',
+                text: String(text),
+                sourceLang: slOverride || (S.sourceLang === 'auto' ? '' : S.sourceLang),
+                targetLang: S.targetLang,
+                key
+            });
+            return (r && r.ok && r.text) || '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    async function translateGoogle(text, slOverride) {
         const sl = slOverride || (S.sourceLang === 'auto' ? 'auto' : S.sourceLang);
         const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t'
             + '&sl=' + encodeURIComponent(sl)
@@ -774,6 +866,41 @@
         return cleanText(raw);
     }
 
+    /* 按「行」读站内字幕。B 站开「双语字幕」时是两条独立文本节点
+       （原文一行、译文一行），拼成一串再送去翻译，会把站内已经翻好的
+       译文又翻一遍，屏幕上就成了同一句的两份译文。 */
+    function readCaptionLines(root) {
+        for (const sel of SEGS) {
+            const segs = root.querySelectorAll(sel);
+            if (!segs.length) continue;
+            /* 一个节点里也可能有换行（B 站双语字幕就是把两行塞进同一个
+               .bili-subtitle-x-subtitle-panel-text），所以既要按节点拆，
+               也要按行拆。 */
+            const lines = Array.from(segs)
+                .flatMap(n => String(n.innerText || n.textContent || '').split('\n'))
+                .map(s => cleanText(s))
+                .filter(Boolean);
+            if (lines.length) return lines;
+        }
+        return String(root.innerText || root.textContent || '')
+            .split('\n').map(s => cleanText(s)).filter(Boolean);
+    }
+
+    /* 站内已经是「原文 + 目标语言」两行时，直接拿来当双语用，不再翻译。
+       只认一行属于目标语言、另一行不属于的情形；整段同语言（YouTube 把
+       一句话拆成多个 span）不会被误判。 */
+    function pairBilingual(lines) {
+        if (!lines || lines.length < 2) return null;
+        const tgt = [];
+        const other = [];
+        for (const l of lines) {
+            if (isAlreadyTarget(l)) tgt.push(l);
+            else other.push(l);
+        }
+        if (!tgt.length || !other.length) return null;
+        return { original: other.join(' '), translated: tgt.join(' ') };
+    }
+
     function trackText() {
         const v = videoEl;
         if (!v || !v.textTracks) return '';
@@ -942,17 +1069,38 @@
 
         const root = resolveRoot();
         if (root) {
-            const text = readCaption(root);
+            const lines = readCaptionLines(root);
+            const text = lines.join(' ');
+            /* 默认「用原生字幕」：站内确有字幕在放就让位，不翻不替换。
+               注意只认"读到文本"——字幕容器常在但 CC 关着时是空的，
+               那种情况不能动，否则会把正在显示的 AI 字幕清掉。 */
+            if (S.nativeMode === 'yield') {
+                if (text) {
+                    if (nativeHidden) restoreNative();
+                    if (hostEl && hostEl.style.display !== 'none') clearOverlay();
+                    lastText = '';
+                }
+                return;
+            }
             if (text && text !== lastText) {
                 lastText = text;
-                queueTranslate(text);
+                /* 站内自带译文时直接接管这两行：零翻译请求、零延迟，
+                   也不会出现「译文再翻一遍」的重复句子。 */
+                const pair = pairBilingual(lines);
+                if (pair) {
+                    render(pair.original, pair.translated);
+                    record(pair.original, pair.translated);
+                } else {
+                    queueTranslate(text);
+                }
             } else if (!text && lastText) {
                 lastText = '';
             }
             return;
         }
 
-        // 退到原生字幕轨道
+        // 退到原生字幕轨道：默认「用原生」时不读也不改站点轨道状态
+        if (S.nativeMode === 'yield') return;
         ensureTrackReadable();
         const tText = trackText();
         if (tText && tText !== lastText) {
@@ -995,13 +1143,13 @@
            而不是对着空白浮层干等。 */
         render(text, '');
         if (cardEl) cardEl.classList.add('loading');
-        let out = await translate(text);
+        let out = await translate(text, null, !!noRecord);
 
         // 自动检测返回空 / 原样返回时，用我们自己的字符集判断再试一次
         if (S.sourceLang === 'auto' && (!out || normalizeText(out) === normalizeText(text))) {
             const guess = guessSourceLang(text);
             if (guess) {
-                const retry = await translate(text, guess);
+                const retry = await translate(text, guess, !!noRecord);
                 if (retry && normalizeText(retry) !== normalizeText(text)) out = retry;
                 else if (!out) out = retry;
             }
@@ -1032,9 +1180,15 @@
         /* 二刷：有缓存时间轴就按时间轴走，实时识别结果不再需要 */
         if (replayCues && replayCues.length) return;
 
-        /* 站内本来就有字幕 —— 交给它，AI 让位。
-           这既避免了重复字幕，也省掉了 8~10 秒的延迟。 */
-        if (nativeCaptionNow()) { autoOffForNative(); return; }
+        /* 站内本来就有字幕。
+           默认走「接管」：把站内字幕隐形，位置留给我们的双语浮层——
+           否则两套文本会叠在一起（实测 B 站新版播放器就是这样）。
+           只有用户在设置里选了「让位」，才停掉识别、把画面交回站内字幕。 */
+        if (nativeCaptionNow()) {
+            if (S.nativeMode === 'yield') { yieldToNative(); return; }
+            hideNative();
+            noticeTakeover();
+        }
 
         if (t === aiLastText) return;           // 识别结果常一字不差地重复返回
         aiLastText = t;
@@ -1056,9 +1210,10 @@
         else runTranslate(t);
     }
 
-    /* 发现站内字幕就把 AI 关掉。同一个页面只提示一次，免得反复弹。 */
+    /* 「让位」模式：站内有字幕时把 AI 关掉，画面交回站内字幕。
+       同一个页面只提示一次，免得反复弹。 */
     let aiAutoOffAt = 0;
-    function autoOffForNative() {
+    function yieldToNative() {
         if (Date.now() - aiAutoOffAt < 15000) return;
         aiAutoOffAt = Date.now();
         aiActive = false;
@@ -1069,7 +1224,17 @@
             chrome.runtime.sendMessage({ type: 'AI_AUTO_OFF', reason: 'native' }, () => { void chrome.runtime.lastError; });
         } catch (e) { /* 后台不在 */ }
         showNotice('这个页面本来就有字幕',
-            '已自动切回原生字幕（更准、无延迟）· 想强行用语音识别，先关掉站内 CC 再点开启');
+            '已用站内原生字幕（更准、无延迟）· 想换成插件翻译并接管显示，在插件里勾选「完全接管字幕」');
+    }
+
+    /* 「接管」模式：站内字幕隐形，位置让给双语浮层。
+       只在同一页面提示一次，避免每次换句都弹。 */
+    let takeoverNoticed = false;
+    function noticeTakeover() {
+        if (takeoverNoticed) return;
+        takeoverNoticed = true;
+        showNotice('已接管站内字幕',
+            '站内字幕已隐形，双语由本插件显示 · 想还原站内字幕，取消勾选「完全接管字幕」');
     }
 
     /* =========================================================
@@ -1368,6 +1533,8 @@
             return;
         }
         positionOverlay(true);
+        /* 关掉「接管」时立刻把站内字幕放回来，不用等下一次 tick */
+        if (S.nativeMode === 'yield') restoreNative();
         if (lastText) {
             // 样式变化后立即重绘当前字幕
             const key = cacheKey(lastText);
@@ -1380,7 +1547,7 @@
         const next = Object.assign({}, S);
         if (payload.enabled !== undefined) next.enabled = !!payload.enabled;
         if (payload.isSubtitleEnabled !== undefined) next.enabled = !!payload.isSubtitleEnabled;
-        ['sourceLang', 'targetLang', 'fontColor', 'bgColor', 'showOriginal'].forEach(k => {
+        ['sourceLang', 'targetLang', 'fontColor', 'bgColor', 'showOriginal', 'deeplKey', 'nativeMode'].forEach(k => {
             if (payload[k] !== undefined) next[k] = payload[k];
         });
         ['fontSize', 'originalScale', 'lineCount', 'bgOpacity', 'debounceDelay'].forEach(k => {
