@@ -16,6 +16,14 @@ const SESSION_KEY = 'aiSession';
 const LOG_KEY = 'aiLogs';
 const LOG_MAX = 120;
 
+/* Azure 的目标语言要用带书写系统的代码：中文只有 zh-Hans / zh-Hant，
+   传 zh 或 zh-CN 都会被拒。其它语言取主语言码即可。 */
+function azureTargetLang(tl) {
+    const t = String(tl || 'zh');
+    if (/^zh/i.test(t)) return /hant|tw|hk|mo/i.test(t) ? 'zh-Hant' : 'zh-Hans';
+    return t.split('-')[0];
+}
+
 const IDLE_SESSION = {
     running: false,
     tabId: null,
@@ -354,10 +362,49 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
             return;
 
         /* ---------------- 翻译转发 ----------------
-           api-free.deepl.com 不返回 Access-Control-Allow-Origin，
-           内容脚本直连会被浏览器的 CORS 拦掉。Service Worker 拥有
-           host 权限，从这一侧 fetch 不受页面同源策略约束。
-           免费版 key 以 :fx 结尾，走 api-free；其余按付费版处理。 */
+           内容脚本直连这两个翻译服务都会被 CORS 拦（Azure 只对白名单
+           来源回 Access-Control-Allow-Origin），Service Worker 有 host
+           权限，从这一侧 fetch 不受页面同源策略约束。
+
+           Azure：key 与 region 必须成对，缺一个直接放弃，不去打空请求。
+           区域要从资源页复制（如 eastasia），填错 Azure 返回 401。 */
+        case 'TRANSLATE_AZURE':
+            (async () => {
+                const key = String(msg.key || '').trim();
+                const region = String(msg.region || '').trim();
+                if (!key || !region) { respond({ ok: false, error: 'no key/region' }); return; }
+
+                let qs = 'api-version=3.0&to=' + encodeURIComponent(azureTargetLang(msg.targetLang));
+                const sl = String(msg.sourceLang || '').trim();
+                if (sl && sl !== 'auto') qs += '&from=' + encodeURIComponent(sl.split('-')[0]);
+
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 8000);
+                try {
+                    const res = await fetch(
+                        'https://api.cognitive.microsofttranslator.com/translate?' + qs, {
+                        method: 'POST',
+                        headers: {
+                            'Ocp-Apim-Subscription-Key': key,
+                            'Ocp-Apim-Subscription-Region': region,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify([{ Text: String(msg.text || '') }]),
+                        signal: ctrl.signal
+                    });
+                    clearTimeout(timer);
+                    if (!res.ok) { respond({ ok: false, error: 'HTTP ' + res.status }); return; }
+                    const data = await res.json();
+                    const tr = data && data[0] && data[0].translations && data[0].translations[0];
+                    respond({ ok: !!(tr && tr.text), text: (tr && tr.text) || '' });
+                } catch (e) {
+                    clearTimeout(timer);
+                    respond({ ok: false, error: String((e && e.message) || e) });
+                }
+            })();
+            return true;
+
+        /* DeepL：免费版 key 以 :fx 结尾，走 api-free；其余按付费版处理。 */
         case 'TRANSLATE_DEEPL':
             (async () => {
                 const key = String(msg.key || '').trim();

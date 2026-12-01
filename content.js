@@ -167,10 +167,14 @@
            yield    = 用原生的（默认）——不碰站内字幕，也不跑识别
            takeover = 完全接管——把站内字幕隐形，位置让给双语浮层 */
         nativeMode: 'yield',
-        /* DeepL API key（免费版以 :fx 结尾），在 popup「翻译引擎」里填。
-           默认留空 —— 留空就跳过 DeepL，直接用浏览器内置 Translator
-           和 Google 免费接口，不填任何 key 也能用。 */
+        /* DeepL API key（免费版以 :fx 结尾）。留空则只用本地 Translator。
+           注意：这是个人 key，发布/开源前记得清空，否则额度会被别人用掉。 */
         deeplKey: '',
+        /* Azure AI 翻译（F0 免费层 200 万字符/月）。key 或区域任一为空，
+           这一级就整体跳过，不影响其它后端。区域必须与资源创建时一致
+           （如 eastasia），填错 Azure 直接返回 401。 */
+        azureKey: '',
+        azureRegion: '',
         /* 字幕框宽度（px）。null = 跟随视频宽度自动；
            Alt + 拖动浮层左右边缘后写入具体值 */
         width: null
@@ -199,6 +203,8 @@
         o.showOriginal = !!o.showOriginal;
         o.nativeMode = o.nativeMode === 'takeover' ? 'takeover' : 'yield';
         o.deeplKey = String(o.deeplKey || '').trim();
+        o.azureKey = String(o.azureKey || '').trim();
+        o.azureRegion = String(o.azureRegion || '').trim();
         if (o.position && (typeof o.position.x !== 'number' || typeof o.position.y !== 'number')) o.position = null;
         const w = Number(o.width);
         o.width = (o.width === null || o.width === undefined || !isFinite(w) || w <= 0)
@@ -507,6 +513,7 @@
     }
 
     /* 翻译后端链：浏览器内置 Translator（本地，免费无限量）
+       → Azure AI 翻译（F0 免费层 200 万字符/月，填了 key + 区域才启用）
        → DeepL 免费版（background 转发，绕过 CORS）
        → Google 公共端点（能直连的地区仍可免 key 用）
        → 原文兜底（上层 render(text, '') 把原文留在屏上）。
@@ -515,8 +522,10 @@
         const local = await translateLocal(text, slOverride);
         if (local) return local;
         /* 中间结果（localOnly）不烧云端额度：本地模型没就绪时
-           先只显示原文，等这句定稿再用 DeepL 翻。 */
+           先只显示原文，等这句定稿再用云端翻。 */
         if (localOnly) return '';
+        const azure = await translateAzure(text, slOverride);
+        if (azure) return azure;
         const deepl = await translateDeepL(text, slOverride);
         if (deepl) return deepl;
         return translateGoogle(text, slOverride);
@@ -551,6 +560,28 @@
         } catch (e) {
             localTr = null;
             localTrPair = '';
+            return '';
+        }
+    }
+
+    /* Azure AI 翻译：F0 免费层每月 200 万字符，额度是 DeepL 免费版的 4 倍。
+       和 DeepL 一样交给 background 转发——key 不进网页上下文，
+       也避开 Azure 端点对 CORS 的严格限制。 */
+    async function translateAzure(text, slOverride) {
+        const key = String(S.azureKey || '').trim();
+        const region = String(S.azureRegion || '').trim();
+        if (!key || !region) return '';
+        try {
+            const r = await chrome.runtime.sendMessage({
+                type: 'TRANSLATE_AZURE',
+                text: String(text),
+                sourceLang: slOverride || (S.sourceLang === 'auto' ? '' : S.sourceLang),
+                targetLang: S.targetLang,
+                key,
+                region
+            });
+            return (r && r.ok && r.text) || '';
+        } catch (e) {
             return '';
         }
     }
@@ -1547,7 +1578,8 @@
         const next = Object.assign({}, S);
         if (payload.enabled !== undefined) next.enabled = !!payload.enabled;
         if (payload.isSubtitleEnabled !== undefined) next.enabled = !!payload.isSubtitleEnabled;
-        ['sourceLang', 'targetLang', 'fontColor', 'bgColor', 'showOriginal', 'deeplKey', 'nativeMode'].forEach(k => {
+        ['sourceLang', 'targetLang', 'fontColor', 'bgColor', 'showOriginal', 'deeplKey',
+            'azureKey', 'azureRegion', 'nativeMode'].forEach(k => {
             if (payload[k] !== undefined) next[k] = payload[k];
         });
         ['fontSize', 'originalScale', 'lineCount', 'bgOpacity', 'debounceDelay'].forEach(k => {

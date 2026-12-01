@@ -740,11 +740,15 @@
         <section class="card subtle">
             <div class="card-title">
                 <span>翻译引擎</span>
-                <span class="title-hint">本地 → DeepL → Google</span>
+                <span class="title-hint">本地 → Azure → DeepL → Google</span>
             </div>
+            <input class="key-input" id="azure-key" type="text" spellcheck="false"
+                   placeholder="Azure 翻译 Key（F0 免费层，留空则跳过这一级）">
+            <input class="key-input" id="azure-region" type="text" spellcheck="false"
+                   placeholder="Azure 区域，如 eastasia（必填，与创建资源时一致）">
             <input class="key-input" id="deepl-key" type="text" spellcheck="false"
-                   placeholder="DeepL API Key（免费版，留空则只用本地翻译）">
-            <p class="key-hint">优先用浏览器内置翻译（免费、离线、不限量）；不可用时依次回退 DeepL（填了 key 才启用，100 万字符）和 Google 免费接口（无需 key）。</p>
+                   placeholder="DeepL API Key（免费版，留空则跳过这一级）">
+            <p class="key-hint">优先用浏览器内置翻译（免费、离线、不限量）；不可用时依次回退 Azure（F0 每月 200 万字符）、DeepL（免费版每月 50 万字符）和 Google 免费接口（无需 key）。两个 key 都可以不填。</p>
         </section>
 
         <section class="card subtle">
@@ -764,7 +768,7 @@
             <button class="ghost" id="btn-export">导出 SRT</button>
             <button class="ghost" id="btn-reset">恢复默认</button>
         </div>
-        <p class="foot-note">按住 <kbd>Alt</kbd> 拖动字幕可调整位置 · <span class="ver">v3.9.2</span></p>
+        <p class="foot-note">按住 <kbd>Alt</kbd> 拖动字幕可调整位置 · <span class="ver">v3.10.0</span></p>
     </footer>
 
     <script src="popup.js"></script>

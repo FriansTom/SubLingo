@@ -115,7 +115,7 @@ popup →「字幕样式」→ 勾上 **完全接管字幕**，站内字幕立�
 4. 点击 **加载已解压的扩展程序**，选择解压后的文件夹。
 5. 打开视频页，点扩展图标调样式。
 
-> **装完就能用，不需要任何 API key**：翻译走浏览器内置模型和 Google 免费接口。只有当你的网络到不了 Google 时，才需要自己填一个 DeepL key（免费申请，见 [翻译引擎](#-翻译引擎三级回退)）。
+> **装完就能用，不需要任何 API key**：翻译走浏览器内置模型和 Google 免费接口。只有当你的网络到不了 Google 时，才需要自己填一个 key——Azure（免费额度 200 万字符/月）或 DeepL（50 万字符/月），都免费申请，见 [翻译引擎](#-翻译引擎四级回退)。
 >
 > 本仓库**不含任何密钥**，`deeplKey` 默认是空串。
 
@@ -180,22 +180,46 @@ tabCapture → offscreen 文档（把流回接扬声器，否则标签页会静�
 
 模型权重从 HuggingFace 下载。若你所在网络访问 `huggingface.co` 不通，插件会自动回退到 `hf-mirror.com`。但有用户反馈部分镜像的 `/resolve/` 跳转在浏览器里无法跟随（服务端跳转到 CDN 时缺跨域许可），这种情况下模型下载会失败并显示 `模型载入失败`。临时办法是用代理直连官方站点，或把模型文件手动放入扩展目录后用本地模型路径加载。
 
-## 🌐 翻译引擎（三级回退）
+## 🌐 翻译引擎（四级回退）
 
 **开箱即用，不需要任何 API key**：默认链路是「浏览器内置 Translator（本地推理）→ Google 免费接口」，两者都无密钥、无注册。
 
-只有在**你所在网络到不了 Google、又想让字幕稳定出译文**时，才需要自己填一个 DeepL key（可选，填了更好用，不填也能跑）。
+只有在**你所在网络到不了 Google、又想让字幕稳定出译文**时，才需要自己填一个 key（Azure 或 DeepL，两个都可选，填了更好用，不填也能跑）。
 
 字幕文本拿到之后，翻译按这个顺序尝试，前一级不可用才降下一级：
 
 | 顺序 | 引擎 | 联网 | 要不要 key | 额度 | 说明 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | **浏览器内置 Translator API**<br>（Chrome 138+ / Edge 148+） | ❌ 本地推理 | ❌ 不要 | 无限 | 字幕不出本机。模型未就绪时**直接跳过**，绝不让字幕链路等 GB 级下载 |
-| 2 | **DeepL API Free** | ✅ | ✅ 自己申请 | 100 万字符 | 质量最好。默认**不填就跳过**。`api-free.deepl.com` 不返回 CORS 头，内容脚本直连会被浏览器拦，因此由 background 转发（service worker 持 host 权限） |
-| 3 | **Google 公共端点**<br>`translate.googleapis.com/translate_a/single` | ✅ | ❌ 不要 | 免费、会限流 | 能直连 Google 的地区零配置就可用，无需注册 |
+| 2 | **Azure AI 翻译**（F0 免费层） | ✅ | ✅ 自己申请 | **200 万字符/月** | 免费额度最大的一档，是 DeepL Free 的 4 倍。默认**不填就跳过**；key 与区域必须成对，缺一个整级跳过 |
+| 3 | **DeepL API Free** | ✅ | ✅ 自己申请 | 50 万字符/月 | 质量最好，长句和术语更自然。默认**不填就跳过** |
+| 4 | **Google 公共端点**<br>`translate.googleapis.com/translate_a/single` | ✅ | ❌ 不要 | 免费、会限流 | 能直连 Google 的地区零配置就可用，无需注册 |
 | 兜底 | **原文上屏** | — | — | — | 以上全失败时先显示原文，不空屏、不干等 |
 
 > 为什么需要多级：`translate.googleapis.com` 在国内网络常常**整域超时**（`google.com` 同样不通）。只有一条路时，表现出来的现象就是"识别出英文了，但下面一直没有中文"——那其实是原文兜底在工作。
+
+> Azure 和 DeepL 的请求都由 background 转发（service worker 持 host 权限）：`api-free.deepl.com` 不返回 CORS 头，Azure 也只对白名单来源放行，内容脚本直连会被浏览器拦掉。
+
+### 怎么获取 Azure key（可选，额度最大）
+
+1. 打开 <https://portal.azure.com>，用微软账号登录；
+2. 首次使用要先开通订阅（**Azure 免费试用**需绑卡核验，**面向学生的 Azure** 不用卡但要学籍验证）——F0 免费层必须挂在订阅下才能创建；
+3. 搜索 **Translator** → 创建 → 定价层选 **F0（免费）** → 区域随便挑一个（推荐 `eastasia`，国内实测可直连），其余默认 → 创建；
+4. 资源建好后进 **「密钥和终结点」**，复制 **KEY 1** 和 **区域名**（形如 `eastasia`，不是"东亚"）；
+5. 点扩展图标 → **「翻译引擎」** 卡片 → 把 key 和区域分别粘进两个输入框，**自动保存，没有"确定"按钮**。
+
+> 区域填错会直接返回 `401`——它不是可选项，必须和创建资源时选的一致。
+
+验证 key 是否可用：
+
+```bash
+curl -X POST "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=zh-Hans" \
+  -H "Ocp-Apim-Subscription-Key: <你的key>" \
+  -H "Ocp-Apim-Subscription-Region: <你的区域>" \
+  -H "Content-Type: application/json" \
+  -d '[{"Text":"hello"}]'
+# 正常返回：[{"translations":[{"text":"你好","to":"zh-Hans"}]}]
+```
 
 ### 怎么获取 DeepL key（可选）
 
@@ -209,14 +233,15 @@ tabCapture → offscreen 文档（把流回接扬声器，否则标签页会静�
 | 你想要 | 怎么做 |
 | --- | --- |
 | 不填 key，纯免费 | 输入框留空 —— 走本地 Translator + Google，本仓库默认就是这个状态 |
-| 用 DeepL 提高稳定性 | 粘 key，自动保存 |
-| 临时停用 DeepL | 把输入框清空即可，立即落回 Google |
-| 查还剩多少额度 | 见下方 curl，或登录 DeepL 后台 |
+| 要最大免费额度 | 填 Azure key + 区域（200 万字符/月） |
+| 要最好的译文质量 | 填 DeepL key（50 万字符/月），两者都填时 Azure 在前、DeepL 在后 |
+| 临时停用某一级 | 把那一行输入框清空即可，立即降级到下一级 |
+| 查还剩多少额度 | Azure 见 azure 门户「指标」，DeepL 见下方 curl |
 
 ```bash
-# 手动验证 key 是否可用（把 <你的key> 换成实际值，注意保留 :fx）
+# 手动验证 DeepL key 是否可用（把 <你的key> 换成实际值，注意保留 :fx）
 curl -H "Authorization: DeepL-Auth-Key <你的key>" https://api-free.deepl.com/v2/usage
-# 正常返回：{"character_count":0,"character_limit":1000000}
+# 正常返回：{"character_count":0,"character_limit":500000}
 ```
 
 > PowerShell 里用 `Invoke-RestMethod -Uri https://api-free.deepl.com/v2/usage -Headers @{'Authorization'='DeepL-Auth-Key <你的key>'}`。
@@ -224,13 +249,19 @@ curl -H "Authorization: DeepL-Auth-Key <你的key>" https://api-free.deepl.com/v
 ### 关于 key 的安全
 
 * 只存在你本机的 `chrome.storage.sync`（随浏览器账号同步），**不经过本项目的任何服务器**——本项目根本没有服务器；
-* 请求由扩展的 background 直接发往 `api-free.deepl.com`，中间没有第三方中转；
-* **本仓库不含任何密钥**：两处 `deeplKey` 默认值都是空串，请只通过 popup 填写，不要把 key 写进源码再提交；
-* 如果 key 泄露，去 DeepL 后台吊销重新生成一个即可。
+* 请求由扩展的 background 直接发往 `api-free.deepl.com` / `api.cognitive.microsofttranslator.com`，中间没有第三方中转；
+* **本仓库不含任何密钥**：`deeplKey` / `azureKey` 默认值都是空串，请只通过 popup 填写，不要把 key 写进源码再提交；
+* 如果 key 泄露，去对应后台吊销重新生成一个即可。
 
 **语种判断**按**字符集**区分汉字 / 假名 / 谚文，不会把韩语、日语字幕误认成"已经是中文"而跳过翻译；自动检测若把短句判错（原样返回），会按字符集给出显式源语言再试一次。
 
 ## 📝 更新日志
+
+**v3.10.0**
+* 新增：翻译链插入 **Azure AI 翻译**（F0 免费层，200 万字符/月，是 DeepL Free 的 4 倍），顺序变为 **本地 → Azure → DeepL → Google → 原文**。popup「翻译引擎」卡片多了 key 和区域两个输入框，任一为空就整级跳过，不影响其它后端。
+* 修正：Azure 的中文目标必须写 `zh-Hans` / `zh-Hant`，直接传 `zh` 或 `zh-CN` 会被拒；插件内部做了映射。
+* 修正：README 里 DeepL 免费版额度写成 100 万字符，实际是 **50 万字符/月**。
+* 测试：新增 `.test/azure-route.test.js`（21 项），覆盖 key/区域成对校验、目标语言映射、请求头与请求体规范、401 与网络异常降级、空译文不顶掉兜底；全套 229 项通过。
 
 **v3.9.2**
 * 调整：**仓库不再内置任何密钥**。`deeplKey` 默认空串，DeepL 变成可选功能——在 popup「翻译引擎」里填自己的 key 才启用（[申请方法见上文](#怎么获取-deepl-key可选)）。不填也能用：内置 Translator + Google 免费接口，零配置、零注册。

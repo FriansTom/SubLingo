@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SubLingo · 双语字幕",
-  "version": "3.9.2",
+  "version": "3.10.0",
   "description": "为 YouTube、Bilibili、Twitch、Kick、TikTok 等视频网站提供实时双语字幕：站内 CC、本地 SRT/VTT，以及无字幕视频的本地 AI 语音识别。",
   "permissions": [
     "storage",
@@ -32,6 +32,7 @@
     "*://*.huggingface.co/*",
     "*://*.hf.co/*",
     "https://api-free.deepl.com/*",
+    "https://api.cognitive.microsofttranslator.com/*",
     "https://api.deepl.com/*"
   ],
   "optional_host_permissions": [

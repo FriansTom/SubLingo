@@ -15,9 +15,11 @@ const DEFAULTS = {
     /* yield = 站内有字幕就用原生的（默认）；takeover = 完全接管，换成插件的双语 */
     nativeMode: 'yield',
     /* 与 content.js 的 DEFAULTS 保持一致：DeepL 免费版 key（:fx 结尾）。
-       仓库里默认留空 —— 在 popup「翻译引擎」里填自己的 key 才启用 DeepL，
-       不填也能用（浏览器内置 Translator + Google 免费接口）。 */
+       发布/开源前记得清空，否则额度会被别人用掉。 */
     deeplKey: '',
+    /* Azure AI 翻译（F0 免费层）。key + 区域成对才启用，缺一跳过。 */
+    azureKey: '',
+    azureRegion: '',
     position: null,
     aiModel: 'base'
 };
@@ -119,6 +121,8 @@ function syncControls() {
     $('show-original').checked = !!settings.showOriginal;
     $('takeover-native').checked = settings.nativeMode !== 'yield';
     $('deepl-key').value = settings.deeplKey || '';
+    $('azure-key').value = settings.azureKey || '';
+    $('azure-region').value = settings.azureRegion || '';
 
     $('font-size-value').textContent = settings.fontSize;
     $('original-scale-value').textContent = settings.originalScale;
@@ -297,6 +301,18 @@ function bindEvents() {
         const v = e.target.value.trim();
         settings.deeplKey = v;
         persist({ deeplKey: v });
+    });
+
+    // Azure 翻译（额度最大的免费后端，key 与区域必须成对）
+    $('azure-key').addEventListener('input', e => {
+        const v = e.target.value.trim();
+        settings.azureKey = v;
+        persist({ azureKey: v });
+    });
+    $('azure-region').addEventListener('input', e => {
+        const v = e.target.value.trim().toLowerCase();
+        settings.azureRegion = v;
+        persist({ azureRegion: v });
     });
 
     // 本地字幕
