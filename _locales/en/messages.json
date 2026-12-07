@@ -1,0 +1,344 @@
+{
+  "extName": {
+    "message": "Bilingual Subtitles"
+  },
+  "toggleCaption": {
+    "message": "Toggle subtitles"
+  },
+  "detecting": {
+    "message": "Detecting…"
+  },
+  "readingPage": {
+    "message": "Reading current page status"
+  },
+  "enableSite": {
+    "message": "Enable on this site"
+  },
+  "langAuto": {
+    "message": "Auto detect"
+  },
+  "langEn": {
+    "message": "English"
+  },
+  "langZh": {
+    "message": "Chinese"
+  },
+  "langJa": {
+    "message": "Japanese"
+  },
+  "langKo": {
+    "message": "Korean"
+  },
+  "langFr": {
+    "message": "French"
+  },
+  "langDe": {
+    "message": "German"
+  },
+  "langEs": {
+    "message": "Spanish"
+  },
+  "langRu": {
+    "message": "Russian"
+  },
+  "langPt": {
+    "message": "Portuguese"
+  },
+  "langAr": {
+    "message": "Arabic"
+  },
+  "langVi": {
+    "message": "Vietnamese"
+  },
+  "langTh": {
+    "message": "Thai"
+  },
+  "langId": {
+    "message": "Indonesian"
+  },
+  "swapLang": {
+    "message": "Swap languages"
+  },
+  "aiSpeech": {
+    "message": "AI speech recognition"
+  },
+  "newBadge": {
+    "message": "NEW"
+  },
+  "localOnly": {
+    "message": "On-device · no upload"
+  },
+  "modelTiny": {
+    "message": "Fast"
+  },
+  "modelBase": {
+    "message": "Balanced"
+  },
+  "modelSmall": {
+    "message": "Accurate"
+  },
+  "modelTinyTip": {
+    "message": "Fastest, but best for English only; struggles with CJK or music-heavy audio"
+  },
+  "modelBaseTip": {
+    "message": "Recommended: works for CJK and music; about 5–8 s per segment"
+  },
+  "modelSmallTip": {
+    "message": "Most accurate but slower (10 s+ per segment); best for recorded video"
+  },
+  "aiIdle": {
+    "message": "Transcribes and translates speech when no captions exist"
+  },
+  "copyDiag": {
+    "message": "Copy diagnostics"
+  },
+  "start": {
+    "message": "Start"
+  },
+  "styleTitle": {
+    "message": "Caption style"
+  },
+  "clickApply": {
+    "message": "Applies instantly"
+  },
+  "presetCinema": {
+    "message": "Cinema"
+  },
+  "presetClass": {
+    "message": "Classroom"
+  },
+  "presetMinimal": {
+    "message": "Minimal"
+  },
+  "presetContrast": {
+    "message": "High contrast"
+  },
+  "translation": {
+    "message": "Translation"
+  },
+  "original": {
+    "message": "Original"
+  },
+  "lines": {
+    "message": "Lines"
+  },
+  "linesUnit": {
+    "message": "lines"
+  },
+  "background": {
+    "message": "Background"
+  },
+  "textColor": {
+    "message": "Text"
+  },
+  "showOriginal": {
+    "message": "Show original"
+  },
+  "takeover": {
+    "message": "Take over captions"
+  },
+  "takeoverHint": {
+    "message": "Off: use site captions when available. On: hide them and replace with translated bilingual captions."
+  },
+  "engine": {
+    "message": "Translation engine"
+  },
+  "engineOrder": {
+    "message": "Local → Azure → DeepL → Google"
+  },
+  "azureKeyPh": {
+    "message": "Azure Translator key (F0 free tier; leave blank to skip this tier)"
+  },
+  "azureRegionPh": {
+    "message": "Azure region, e.g. eastasia (required; must match your resource)"
+  },
+  "deeplKeyPh": {
+    "message": "DeepL API key (free plan; leave blank to skip this tier)"
+  },
+  "engineHint": {
+    "message": "Uses the browser built-in translator first (free, offline, unlimited), then Azure (2M chars/month free), DeepL (500K chars/month free), and Google's public endpoint (no key). Both keys are optional."
+  },
+  "localCaption": {
+    "message": "Local captions"
+  },
+  "notLoaded": {
+    "message": "Not loaded"
+  },
+  "remove": {
+    "message": "Remove"
+  },
+  "localTip": {
+    "message": "When a site has no captions (e.g. burned-in TikTok/Kick videos), load a .srt / .vtt file to sync translations with playback."
+  },
+  "rescan": {
+    "message": "Re-detect captions"
+  },
+  "exportSrt": {
+    "message": "Export SRT"
+  },
+  "reset": {
+    "message": "Reset defaults"
+  },
+  "footHint": {
+    "message": "Hold Alt and drag the captions to reposition ·"
+  },
+  "footHintBefore": {
+    "message": "Hold"
+  },
+  "footHintAfter": {
+    "message": "and drag the captions to reposition ·"
+  },
+  "uiLanguage": {
+    "message": "Interface language"
+  },
+  "langFollow": {
+    "message": "Follow browser"
+  },
+  "langZhCN": {
+    "message": "Chinese (Simplified)"
+  },
+  "langEnUS": {
+    "message": "English"
+  },
+  "extDesc": {
+    "message": "Live bilingual subtitles for YouTube, Bilibili, Twitch and more: site captions, local SRT/VTT, and on-device AI speech recognition for videos without captions."
+  },
+  "modeDom": {
+    "message": "Using site captions"
+  },
+  "modeTrack": {
+    "message": "Native caption track"
+  },
+  "modeFile": {
+    "message": "Local caption file"
+  },
+  "modeNone": {
+    "message": "No caption source detected"
+  },
+  "modeMissing": {
+    "message": "Not running on this page"
+  },
+  "modeRestricted": {
+    "message": "Browser internal pages not supported"
+  },
+  "currentPage": {
+    "message": "Current page"
+  },
+  "subtitleOff": {
+    "message": "Subtitles off"
+  },
+  "unsupportedPage": {
+    "message": "Unsupported page"
+  },
+  "useOnVideo": {
+    "message": "Use this on a video site"
+  },
+  "siteDisabled": {
+    "message": "Not enabled on this site"
+  },
+  "authorize": {
+    "message": "Click the button to grant access"
+  },
+  "noPage": {
+    "message": "No page detected"
+  },
+  "openVideo": {
+    "message": "Open a video site first"
+  },
+  "fileLoaded": {
+    "message": "Local captions · $1 lines"
+  },
+  "parseFailed": {
+    "message": "Parse failed"
+  },
+  "rescanning": {
+    "message": "Re-detecting…"
+  },
+  "noCaptions": {
+    "message": "No captions"
+  },
+  "exported": {
+    "message": "Exported"
+  },
+  "resetted": {
+    "message": "Restored"
+  },
+  "enabled": {
+    "message": "Enabled"
+  },
+  "injectFailed": {
+    "message": "Injection failed; refresh and retry"
+  },
+  "captureErr1": {
+    "message": "Click not recognized: close the popup, click the page, reopen the popup, then start immediately"
+  },
+  "captureErr2": {
+    "message": "Missing \"read tab audio\" permission; please start again"
+  },
+  "captureErr3": {
+    "message": "This tab is still being captured; wait a second and retry"
+  },
+  "captureErr4": {
+    "message": "This page is not HTTPS; audio capture is blocked"
+  },
+  "captureErr5": {
+    "message": "Cannot capture audio on browser internal pages"
+  },
+  "captureErrPrefix": {
+    "message": "Cannot access tab audio: "
+  },
+  "aiIdleState": {
+    "message": "On-device recognition when no captions · \"Balanced\" or better recommended"
+  },
+  "aiRequesting": {
+    "message": "Getting tab audio…"
+  },
+  "aiDownloading": {
+    "message": "Downloading model"
+  },
+  "aiLoading": {
+    "message": "Preparing recognition engine…"
+  },
+  "aiListening": {
+    "message": "Recognizing on-device"
+  },
+  "aiHint": {
+    "message": "This page already has native captions"
+  },
+  "aiError": {
+    "message": "Error"
+  },
+  "aiNotEnabled": {
+    "message": "Not enabled"
+  },
+  "aiDownloadPct": {
+    "message": "Downloading model $1%"
+  },
+  "aiUnknownError": {
+    "message": "Recognition error"
+  },
+  "aiOtherTab": {
+    "message": "Recognizing on another tab · $1"
+  },
+  "nativeCaptionNotice": {
+    "message": "This page already has native captions. Translating them is faster and more accurate. Click Start again to force speech recognition."
+  },
+  "noTabCapture": {
+    "message": "Extension lacks \"read tab audio\" permission: reload it at edge://extensions"
+  },
+  "noBackground": {
+    "message": "Background not responding"
+  },
+  "startFailed": {
+    "message": "Failed to start"
+  },
+  "diagCopied": {
+    "message": "Copied"
+  },
+  "diagConsole": {
+    "message": "See console"
+  },
+  "diagTabFail": {
+    "message": "tab: read failed"
+  }
+}

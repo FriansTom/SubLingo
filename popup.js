@@ -32,17 +32,18 @@ const PRESETS = {
 };
 
 const MODE_TEXT = {
-    dom: '站内字幕已接管',
-    track: '原生字幕轨道',
-    file: '本地字幕文件',
-    none: '暂未检测到字幕源',
-    missing: '当前页面未运行',
-    restricted: '浏览器内置页面不支持'
+    dom: 'modeDom',
+    track: 'modeTrack',
+    file: 'modeFile',
+    none: 'modeNone',
+    missing: 'modeMissing',
+    restricted: 'modeRestricted'
 };
 
 const SCHEMA_VERSION = 3.4;
 
 const $ = id => document.getElementById(id);
+const t = I18N.t;   // 界面语言层（i18n.js 先于本文件加载）
 
 let settings = Object.assign({}, DEFAULTS);
 let tabId = null;
@@ -155,12 +156,12 @@ function setStatus(st, mode) {
     enableBtn.hidden = true;
 
     if (st && st.ok) {
-        nameEl.textContent = st.site || '当前页面';
-        const label = MODE_TEXT[st.mode] || MODE_TEXT.none;
+        nameEl.textContent = st.site || t('currentPage');
+        const label = t(MODE_TEXT[st.mode] || MODE_TEXT.none);
         const suffix = st.mode === 'file' && st.fileName ? ' · ' + st.fileName : '';
-        textEl.textContent = st.enabled === false ? '字幕已关闭' : label + suffix;
+        textEl.textContent = st.enabled === false ? t('subtitleOff') : label + suffix;
         dot.classList.add(st.mode === 'none' ? 'warn' : 'ok');
-        $('file-name').textContent = st.fileName || '未加载';
+        $('file-name').textContent = st.fileName || t('notLoaded');
         $('file-name').classList.toggle('loaded', !!st.fileName);
         $('clear-file').hidden = !st.fileName;
         // 只有在没有字幕源时，才把「本地字幕」的说明展开，平时保持紧凑
@@ -173,16 +174,16 @@ function setStatus(st, mode) {
     if (fileCard) fileCard.classList.add('need-hint');
 
     if (mode === 'restricted') {
-        nameEl.textContent = '此页面不支持';
-        textEl.textContent = '请在视频网站上使用';
+        nameEl.textContent = t('unsupportedPage');
+        textEl.textContent = t('useOnVideo');
     } else if (mode === 'missing') {
-        nameEl.textContent = '此网站未启用';
-        textEl.textContent = '点击右侧按钮授权后生效';
+        nameEl.textContent = t('siteDisabled');
+        textEl.textContent = t('authorize');
         enableBtn.hidden = false;
         dot.classList.add('warn');
     } else {
-        nameEl.textContent = '未检测到页面';
-        textEl.textContent = '请打开一个视频网站';
+        nameEl.textContent = t('noPage');
+        textEl.textContent = t('openVideo');
     }
 }
 
@@ -217,7 +218,13 @@ function bindEvents() {
         setTimeout(refreshStatus, 200);
     });
 
-    // 语言
+    // 界面语言：存偏好 → 重载弹窗让所有动态文案走新语言
+    $('ui-lang').addEventListener('change', async e => {
+        await I18N.set(e.target.value);
+        location.reload();
+    });
+
+    // 字幕翻译语言
     ['source-lang', 'target-lang'].forEach(id => {
         $(id).addEventListener('change', () => {
             settings[id === 'source-lang' ? 'sourceLang' : 'targetLang'] = $(id).value;
@@ -326,17 +333,17 @@ function bindEvents() {
             $('file-name').textContent = res.name;
             $('file-name').classList.add('loaded');
             $('clear-file').hidden = false;
-            $('engine-text').textContent = `本地字幕 · ${res.count} 条`;
+            $('engine-text').textContent = t('fileLoaded', [res.count]);
             $('dot').className = 'dot ok';
         } else {
-            $('file-name').textContent = res && res.error ? res.error : '解析失败';
+            $('file-name').textContent = res && res.error ? res.error : t('parseFailed');
             $('file-name').classList.remove('loaded');
         }
         e.target.value = '';
     });
     $('clear-file').addEventListener('click', async () => {
         await sendToTab({ action: 'CLEAR_SUBTITLE_FILE' });
-        $('file-name').textContent = '未加载';
+        $('file-name').textContent = t('notLoaded');
         $('file-name').classList.remove('loaded');
         $('clear-file').hidden = true;
         refreshStatus();
@@ -346,7 +353,7 @@ function bindEvents() {
     $('btn-refresh').addEventListener('click', async () => {
         const btn = $('btn-refresh');
         const old = btn.textContent;
-        btn.textContent = '正在重新检测…';
+        btn.textContent = t('rescanning');
         await sendToTab({ action: 'MANUAL_REFRESH' });
         setTimeout(async () => {
             await refreshStatus();
@@ -359,8 +366,8 @@ function bindEvents() {
         const res = await sendToTab({ action: 'REQUEST_EXPORT_SUBTITLES' });
         const btn = $('btn-export');
         if (!res || !res.subtitles) {
-            btn.textContent = '暂无字幕';
-            setTimeout(() => { btn.textContent = '导出 SRT'; }, 1400);
+            btn.textContent = t('noCaptions');
+            setTimeout(() => { btn.textContent = t('exportSrt'); }, 1400);
             return;
         }
         const blob = new Blob([res.subtitles], { type: 'text/plain;charset=utf-8' });
@@ -372,8 +379,8 @@ function bindEvents() {
         a.click();
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 4000);
-        btn.textContent = '已导出';
-        setTimeout(() => { btn.textContent = '导出 SRT'; }, 1400);
+        btn.textContent = t('exported');
+        setTimeout(() => { btn.textContent = t('exportSrt'); }, 1400);
     });
 
     // 恢复默认
@@ -384,8 +391,8 @@ function bindEvents() {
         chrome.storage.sync.set(Object.assign({}, DEFAULTS, { enabled: keepEnabled }));
         await sendToTab({ action: 'SETTINGS', resetPosition: true, settings: settings });
         const btn = $('btn-reset');
-        btn.textContent = '已恢复';
-        setTimeout(() => { btn.textContent = '恢复默认'; }, 1200);
+        btn.textContent = t('resetted');
+        setTimeout(() => { btn.textContent = t('reset'); }, 1200);
     });
 
     // 未在名单内站点：按需授权 + 注入
@@ -403,10 +410,10 @@ function bindEvents() {
         try {
             await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
             const btn = $('btn-enable-site');
-            btn.textContent = '已启用';
+            btn.textContent = t('enabled');
             setTimeout(() => location.reload(), 600);
         } catch (e) {
-            $('engine-text').textContent = '注入失败，请刷新页面后重试';
+            $('engine-text').textContent = t('injectFailed');
         }
     });
 }
@@ -425,28 +432,27 @@ let forceUntil = 0;          // 用户在"已有原生字幕"提示后再点一�
  * 中间隔了消息传递 + 建 offscreen + 轮询就绪，手势和 tab 授权都过期了，
  * 于是报 "Extension has not been invoked for the current page"。 */
 const CAPTURE_ERR = [
-    [/not been invoked|activeTab/i,
-     '这次点击没被识别：关掉弹窗 → 点一下网页空白处 → 再点扩展图标 → 立刻点开启'],
-    [/permission/i, '缺少「读取标签页音频」权限，请重新开启一次'],
-    [/active stream|being captured/i, '该标签页还在被上一次捕获占用，等一秒再试'],
-    [/not secure|scheme|Invalid tab/i, '当前页面不是 https，Chrome 不允许读取音频'],
-    [/chrome:\/\/|chrome-extension:/i, 'Chrome 内置页面无法捕获音频']
+    [/not been invoked|activeTab/i, 'captureErr1'],
+    [/permission/i, 'captureErr2'],
+    [/active stream|being captured/i, 'captureErr3'],
+    [/not secure|scheme|Invalid tab/i, 'captureErr4'],
+    [/chrome:\/\/|chrome-extension:/i, 'captureErr5']
 ];
 
 function captureErrorText(e) {
     const raw = (e && e.message) || String(e);
-    for (const [re, txt] of CAPTURE_ERR) if (re.test(raw)) return txt;
-    return '无法获取标签页音频：' + raw;
+    for (const [re, key] of CAPTURE_ERR) if (re.test(raw)) return t(key);
+    return t('captureErrPrefix') + raw;
 }
 
 const AI_TEXT = {
-    idle: '无字幕时本地识别 · 建议「均衡」以上',
-    requesting: '正在获取标签页音频…',
-    downloading: '下载模型',
-    loading: '准备识别引擎…',
-    listening: '本地识别中',
-    hint: '本页已有原生字幕',
-    error: '出错了'
+    idle: 'aiIdleState',
+    requesting: 'aiRequesting',
+    downloading: 'aiDownloading',
+    loading: 'aiLoading',
+    listening: 'aiListening',
+    hint: 'aiHint',
+    error: 'aiError'
 };
 
 function renderAi(s) {
@@ -459,22 +465,22 @@ function renderAi(s) {
     });
 
     const el = $('ai-state');
-    let text = AI_TEXT[st.status] || '未启用';
-    if (st.status === 'downloading') text = '下载模型 ' + (st.progress || 0) + '%';
-    else if (st.status === 'listening') text = st.detail || '本地识别中';
+    let text = t(AI_TEXT[st.status] || 'aiNotEnabled');
+    if (st.status === 'downloading') text = t('aiDownloadPct', [st.progress || 0]);
+    else if (st.status === 'listening') text = st.detail || t('aiListening');
     else if (st.status === 'hint') text = st.detail || AI_TEXT.hint;
-    else if (st.status === 'error') text = st.detail || '识别出错';
+    else if (st.status === 'error') text = st.detail || t('aiUnknownError');
     /* 一次只能捕获一个标签页，而且换标签必须重新点图标授权。
        在本页看到"监听中"却是别的标签在跑，很容易误判成没反应。 */
     if (st.running && st.tabId && tabId && st.tabId !== tabId) {
-        text = '在另一个标签页识别 · ' + (st.tabTitle || '切回那个标签查看');
+        text = t('aiOtherTab', [st.tabTitle || t('currentPage')]);
     }
     el.textContent = text;
     el.title = st.status === 'error' ? text : (st.running && st.tabId !== tabId ? text : '');
     el.className = 'ai-state' + (st.status === 'listening' ? ' on' : st.status === 'error' ? ' err' : '');
 
     const btn = $('ai-btn');
-    btn.textContent = st.running ? '停止' : '开启';
+    btn.textContent = st.running ? t('stop') : t('start');
     btn.classList.toggle('stop', !!st.running);
     btn.disabled = st.status === 'requesting';
 
@@ -515,7 +521,7 @@ function bindAi() {
             forceUntil = Date.now() + 12000;
             return renderAi({
                 running: false, status: 'hint',
-                detail: '本页已有原生字幕，直接用它翻译就好（更快更准）。再点一次「开启」可强制启动语音识别'
+                detail: t('nativeCaptionNotice')
             });
         }
 
@@ -532,7 +538,7 @@ function bindAi() {
             return renderAi({
                 running: false, status: 'error',
                 detail: granted ? captureErrorText(e)
-                    : '扩展缺少「读取标签页音频」权限：去 edge://extensions 重新加载一次扩展'
+                    : t('noTabCapture')
             });
         }
         renderAi({ running: true, status: 'requesting', progress: 0, detail: '' });
@@ -544,12 +550,12 @@ function bindAi() {
                 model: settings.aiModel || 'base'
             });
         } catch (e) {
-            res = { ok: false, error: '后台无响应' };
+            res = { ok: false, error: t('noBackground') };
         }
         btn.disabled = false;
 
         if (!res || !res.ok) {
-            renderAi({ running: false, status: 'error', detail: (res && res.error) || '启动失败' });
+            renderAi({ running: false, status: 'error', detail: (res && res.error) || t('startFailed') });
         } else if (res.state) {
             renderAi(res.state);
         }
@@ -592,19 +598,30 @@ async function copyDiagnostics() {
     if (btn) { btn.dataset.old = btn.textContent; }
     try {
         await navigator.clipboard.writeText(text);
-        if (btn) { btn.textContent = '已复制'; setTimeout(() => { btn.textContent = '复制诊断'; }, 1600); }
+        if (btn) { btn.textContent = t('diagCopied'); setTimeout(() => { btn.textContent = t('copyDiag'); }, 1600); }
     } catch (e) {
         console.log(text);
-        if (btn) { btn.textContent = '见控制台'; setTimeout(() => { btn.textContent = '复制诊断'; }, 1600); }
+        if (btn) { btn.textContent = t('diagConsole'); setTimeout(() => { btn.textContent = t('copyDiag'); }, 1600); }
     }
 }
 
-chrome.runtime.onMessage.addListener(msg => {
-    if (msg && msg.type === 'AI_STATE') renderAi(msg.state);
-});
+function bindRuntime() {
+    /* 本地静态预览（调试用）没有扩展 API，别让顶层的 chrome 访问打断初始化 */
+    try {
+        chrome.runtime.onMessage.addListener(msg => {
+            if (msg && msg.type === 'AI_STATE') renderAi(msg.state);
+        });
+    } catch (e) { /* 静态预览页忽略 */ }
+}
 
 /* ---------------- 启动 ---------------- */
 document.addEventListener('DOMContentLoaded', async () => {
+    await I18N.init();
+    const savedLang = await new Promise(resolve => {
+        chrome.storage.sync.get('uiLang', d => resolve((d && d.uiLang) || 'auto'));
+    });
+    $('ui-lang').value = savedLang;
+
     const tab = await getActiveTab();
     tabId = tab ? tab.id : null;
     try {
@@ -635,4 +652,5 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     await refreshStatus();
     setInterval(refreshStatus, 2000);
+    bindRuntime();
 });

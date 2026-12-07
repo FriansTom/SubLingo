@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>双语字幕</title>
+<title data-i18n="extName">双语字幕</title>
 <style>
     :root {
         --paper: #F7F2EA;
@@ -578,6 +578,23 @@
         transition: width .3s ease;
     }
 
+    .ui-lang-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 9px;
+    }
+    .ui-lang-row > span {
+        font-size: 11.5px;
+        color: var(--ink-2);
+        white-space: nowrap;
+    }
+    .ui-lang-row select {
+        flex: 1;
+        padding: 6px 24px 6px 9px;
+        font-size: 11.5px;
+    }
+
     .foot-note {
         margin: 8px 0 0;
         text-align: center;
@@ -608,11 +625,11 @@
         <div class="brand">
             <span class="mark">译</span>
             <span class="brand-text">
-                <b>双语字幕</b>
+                <b data-i18n="extName">双语字幕</b>
                 <i>SubLingo</i>
             </span>
         </div>
-        <label class="switch" title="字幕开关">
+        <label class="switch" title="字幕开关" data-i18n-title="toggleCaption">
             <input type="checkbox" id="power">
             <span class="track"><span class="thumb"></span></span>
         </label>
@@ -624,91 +641,91 @@
             <b id="site-name">正在检测…</b>
             <i id="engine-text">读取当前页面状态</i>
         </span>
-        <button class="ghost-mini" id="btn-enable-site" hidden>此站启用</button>
+        <button class="ghost-mini" id="btn-enable-site" hidden data-i18n="enableSite">此站启用</button>
     </div>
 
     <main class="content">
         <section class="card">
             <div class="lang-row">
                 <select id="source-lang">
-                    <option value="auto">自动检测</option>
-                    <option value="en">英语</option>
-                    <option value="zh">中文</option>
-                    <option value="ja">日语</option>
-                    <option value="ko">韩语</option>
-                    <option value="fr">法语</option>
-                    <option value="de">德语</option>
-                    <option value="es">西班牙语</option>
-                    <option value="ru">俄语</option>
-                    <option value="pt">葡萄牙语</option>
-                    <option value="ar">阿拉伯语</option>
-                    <option value="vi">越南语</option>
-                    <option value="th">泰语</option>
-                    <option value="id">印尼语</option>
+                    <option value="auto" data-i18n="langAuto">自动检测</option>
+                    <option value="en" data-i18n="langEn">英语</option>
+                    <option value="zh" data-i18n="langZh">中文</option>
+                    <option value="ja" data-i18n="langJa">日语</option>
+                    <option value="ko" data-i18n="langKo">韩语</option>
+                    <option value="fr" data-i18n="langFr">法语</option>
+                    <option value="de" data-i18n="langDe">德语</option>
+                    <option value="es" data-i18n="langEs">西班牙语</option>
+                    <option value="ru" data-i18n="langRu">俄语</option>
+                    <option value="pt" data-i18n="langPt">葡萄牙语</option>
+                    <option value="ar" data-i18n="langAr">阿拉伯语</option>
+                    <option value="vi" data-i18n="langVi">越南语</option>
+                    <option value="th" data-i18n="langTh">泰语</option>
+                    <option value="id" data-i18n="langId">印尼语</option>
                 </select>
-                <button class="swap" id="swap" title="互换语种">⇄</button>
+                <button class="swap" id="swap" title="互换语种" data-i18n-title="swapLang">⇄</button>
                 <select id="target-lang">
-                    <option value="zh">中文</option>
-                    <option value="en">英语</option>
-                    <option value="ja">日语</option>
-                    <option value="ko">韩语</option>
-                    <option value="fr">法语</option>
-                    <option value="de">德语</option>
-                    <option value="es">西班牙语</option>
-                    <option value="ru">俄语</option>
-                    <option value="pt">葡萄牙语</option>
-                    <option value="ar">阿拉伯语</option>
-                    <option value="vi">越南语</option>
-                    <option value="th">泰语</option>
-                    <option value="id">印尼语</option>
+                    <option value="zh" data-i18n="langZh">中文</option>
+                    <option value="en" data-i18n="langEn">英语</option>
+                    <option value="ja" data-i18n="langJa">日语</option>
+                    <option value="ko" data-i18n="langKo">韩语</option>
+                    <option value="fr" data-i18n="langFr">法语</option>
+                    <option value="de" data-i18n="langDe">德语</option>
+                    <option value="es" data-i18n="langEs">西班牙语</option>
+                    <option value="ru" data-i18n="langRu">俄语</option>
+                    <option value="pt" data-i18n="langPt">葡萄牙语</option>
+                    <option value="ar" data-i18n="langAr">阿拉伯语</option>
+                    <option value="vi" data-i18n="langVi">越南语</option>
+                    <option value="th" data-i18n="langTh">泰语</option>
+                    <option value="id" data-i18n="langId">印尼语</option>
                 </select>
             </div>
         </section>
 
         <section class="card">
             <div class="card-title">
-                <span>AI 语音识别<em class="new-badge">新</em></span>
-                <span class="title-hint">本机运行 · 不上传</span>
+                <span><span data-i18n="aiSpeech">AI 语音识别</span><em class="new-badge" data-i18n="newBadge">新</em></span>
+                <span class="title-hint" data-i18n="localOnly">本机运行 · 不上传</span>
             </div>
             <div class="ai-models" id="ai-models">
-                <button data-model="tiny" title="最快，但只适合英语视频；中日韩和带背景音乐的场景基本认不出人声">快速<i>40MB</i></button>
-                <button data-model="base" class="on" title="推荐：中日韩、带背景音乐时也能用，单段约 5-8 秒">均衡<i>80MB</i></button>
-                <button data-model="small" title="最准，但本机单线程推理较慢（10 秒以上），适合录播">精准<i>200MB</i></button>
+                <button data-model="tiny" title="最快，但只适合英语视频；中日韩和带背景音乐的场景基本认不出人声" data-i18n-title="modelTinyTip"><span data-i18n="modelTiny">快速</span><i>40MB</i></button>
+                <button data-model="base" class="on" title="推荐：中日韩、带背景音乐时也能用，单段约 5-8 秒" data-i18n-title="modelBaseTip"><span data-i18n="modelBase">均衡</span><i>80MB</i></button>
+                <button data-model="small" title="最准，但本机单线程推理较慢（10 秒以上），适合录播" data-i18n-title="modelSmallTip"><span data-i18n="modelSmall">精准</span><i>200MB</i></button>
             </div>
             <div class="ai-foot">
-                <span class="ai-state" id="ai-state">视频没有字幕时，识别语音并翻译</span>
-                <button class="ai-diag" id="ai-diag" hidden>复制诊断</button>
-                <button class="ai-btn" id="ai-btn">开启</button>
+                <span class="ai-state" id="ai-state" data-i18n="aiIdle">视频没有字幕时，识别语音并翻译</span>
+                <button class="ai-diag" id="ai-diag" hidden data-i18n="copyDiag">复制诊断</button>
+                <button class="ai-btn" id="ai-btn" data-i18n="start">开启</button>
             </div>
             <div class="ai-bar" id="ai-bar"><span id="ai-bar-fill"></span></div>
         </section>
 
         <section class="card">
-            <div class="card-title"><span>字幕样式</span><span class="title-hint">点击即生效</span></div>
+            <div class="card-title"><span data-i18n="styleTitle">字幕样式</span><span class="title-hint" data-i18n="clickApply">点击即生效</span></div>
             <div class="chips" id="presets">
-                <button class="chip" data-preset="cinema"><span class="sw" style="--a:#FFFFFF;--b:#0B0B0D"></span>影院</button>
-                <button class="chip" data-preset="class"><span class="sw" style="--a:#FFE7B3;--b:#1A1512"></span>课堂</button>
-                <button class="chip" data-preset="minimal"><span class="sw" style="--a:#FFFFFF;--b:#FBEFDD"></span>极简</button>
-                <button class="chip" data-preset="contrast"><span class="sw" style="--a:#FFE45C;--b:#000000"></span>高对比</button>
+                <button class="chip" data-preset="cinema"><span class="sw" style="--a:#FFFFFF;--b:#0B0B0D"></span><span data-i18n="presetCinema">影院</span></button>
+                <button class="chip" data-preset="class"><span class="sw" style="--a:#FFE7B3;--b:#1A1512"></span><span data-i18n="presetClass">课堂</span></button>
+                <button class="chip" data-preset="minimal"><span class="sw" style="--a:#FFFFFF;--b:#FBEFDD"></span><span data-i18n="presetMinimal">极简</span></button>
+                <button class="chip" data-preset="contrast"><span class="sw" style="--a:#FFE45C;--b:#000000"></span><span data-i18n="presetContrast">高对比</span></button>
             </div>
 
             <div class="row-field">
-                <span class="rf-label">译文</span>
+                <span class="rf-label" data-i18n="translation">译文</span>
                 <input type="range" id="font-size" min="60" max="200" step="5" value="100">
                 <b class="rf-value"><span id="font-size-value">100</span>%</b>
             </div>
             <div class="row-field">
-                <span class="rf-label">原文</span>
+                <span class="rf-label" data-i18n="original">原文</span>
                 <input type="range" id="original-scale" min="30" max="130" step="2" value="68">
                 <b class="rf-value"><span id="original-scale-value">68</span>%</b>
             </div>
             <div class="row-field">
-                <span class="rf-label">行数</span>
+                <span class="rf-label" data-i18n="lines">行数</span>
                 <input type="range" id="line-count" min="1" max="4" step="1" value="2">
-                <b class="rf-value"><span id="line-count-value">2</span> 行</b>
+                <b class="rf-value"><span id="line-count-value">2</span> <span data-i18n="linesUnit">行</span></b>
             </div>
             <div class="row-field">
-                <span class="rf-label">底色</span>
+                <span class="rf-label" data-i18n="background">底色</span>
                 <input type="range" id="bg-opacity" min="0" max="100" step="2" value="62">
                 <b class="rf-value"><span id="bg-opacity-value">62</span>%</b>
             </div>
@@ -716,61 +733,70 @@
             <div class="colors">
                 <label class="color-field">
                     <span class="swatch"><input type="color" id="font-color" value="#FFFFFF"></span>
-                    <span class="cf-label">文字</span>
+                    <span class="cf-label" data-i18n="textColor">文字</span>
                 </label>
                 <label class="color-field">
                     <span class="swatch"><input type="color" id="bg-color" value="#0B0B0D"></span>
-                    <span class="cf-label">底色</span>
+                    <span class="cf-label" data-i18n="background">底色</span>
                 </label>
                 <label class="switch-row">
                     <input type="checkbox" id="show-original" checked>
-                    <span>显示原文</span>
+                    <span data-i18n="showOriginal">显示原文</span>
                 </label>
             </div>
 
             <div class="takeover-row">
                 <label class="switch-row">
                     <input type="checkbox" id="takeover-native">
-                    <span>完全接管字幕</span>
+                    <span data-i18n="takeover">完全接管字幕</span>
                 </label>
-                <span class="tk-hint">不勾：站内有字幕就用原生的；勾选：隐藏它，换成插件翻译的双语</span>
+                <span class="tk-hint" data-i18n="takeoverHint">不勾：站内有字幕就用原生的；勾选：隐藏它，换成插件翻译的双语</span>
             </div>
         </section>
 
         <section class="card subtle">
             <div class="card-title">
-                <span>翻译引擎</span>
-                <span class="title-hint">本地 → Azure → DeepL → Google</span>
+                <span data-i18n="engine">翻译引擎</span>
+                <span class="title-hint" data-i18n="engineOrder">本地 → Azure → DeepL → Google</span>
             </div>
             <input class="key-input" id="azure-key" type="text" spellcheck="false"
-                   placeholder="Azure 翻译 Key（F0 免费层，留空则跳过这一级）">
+                   data-i18n-placeholder="azureKeyPh" placeholder="Azure 翻译 Key（F0 免费层，留空则跳过这一级）">
             <input class="key-input" id="azure-region" type="text" spellcheck="false"
-                   placeholder="Azure 区域，如 eastasia（必填，与创建资源时一致）">
+                   data-i18n-placeholder="azureRegionPh" placeholder="Azure 区域，如 eastasia（必填，与创建资源时一致）">
             <input class="key-input" id="deepl-key" type="text" spellcheck="false"
-                   placeholder="DeepL API Key（免费版，留空则跳过这一级）">
-            <p class="key-hint">优先用浏览器内置翻译（免费、离线、不限量）；不可用时依次回退 Azure（F0 每月 200 万字符）、DeepL（免费版每月 50 万字符）和 Google 免费接口（无需 key）。两个 key 都可以不填。</p>
+                   data-i18n-placeholder="deeplKeyPh" placeholder="DeepL API Key（免费版，留空则跳过这一级）">
+            <p class="key-hint" data-i18n="engineHint">优先用浏览器内置翻译（免费、离线、不限量）；不可用时依次回退 Azure（F0 每月 200 万字符）、DeepL（免费版每月 50 万字符）和 Google 免费接口（无需 key）。两个 key 都可以不填。</p>
         </section>
 
         <section class="card subtle">
             <div class="file-row">
-                <button class="ghost" id="pick-file">本地字幕</button>
-                <span class="file-name" id="file-name">未加载</span>
-                <button class="ghost-mini" id="clear-file" hidden>移除</button>
+                <button class="ghost" id="pick-file" data-i18n="localCaption">本地字幕</button>
+                <span class="file-name" id="file-name" data-i18n="notLoaded">未加载</span>
+                <button class="ghost-mini" id="clear-file" hidden data-i18n="remove">移除</button>
             </div>
-            <p class="tip">站点自身不提供字幕时（例如 TikTok、Kick 的硬字幕视频），加载 .srt / .vtt 即可按播放进度对齐翻译。</p>
+            <p class="tip" data-i18n="localTip">站点自身不提供字幕时（例如 TikTok、Kick 的硬字幕视频），加载 .srt / .vtt 即可按播放进度对齐翻译。</p>
             <input type="file" id="file-input" accept=".srt,.vtt,text/plain" hidden>
         </section>
     </main>
 
     <footer class="bottom">
-        <button class="primary" id="btn-refresh">重新检测字幕</button>
+        <button class="primary" id="btn-refresh" data-i18n="rescan">重新检测字幕</button>
         <div class="row">
-            <button class="ghost" id="btn-export">导出 SRT</button>
-            <button class="ghost" id="btn-reset">恢复默认</button>
+            <button class="ghost" id="btn-export" data-i18n="exportSrt">导出 SRT</button>
+            <button class="ghost" id="btn-reset" data-i18n="reset">恢复默认</button>
         </div>
-        <p class="foot-note">按住 <kbd>Alt</kbd> 拖动字幕可调整位置 · <span class="ver">v3.10.0</span></p>
+        <div class="ui-lang-row">
+            <span data-i18n="uiLanguage">界面语言</span>
+            <select id="ui-lang">
+                <option value="auto" data-i18n="langFollow">跟随浏览器</option>
+                <option value="zh_CN" data-i18n="langZhCN">简体中文</option>
+                <option value="en" data-i18n="langEnUS">English</option>
+            </select>
+        </div>
+        <p class="foot-note"><span data-i18n="footHintBefore">按住</span> <kbd>Alt</kbd> <span data-i18n="footHintAfter">拖动字幕可调整位置 ·</span> <span class="ver">v3.11.0</span></p>
     </footer>
 
+    <script src="i18n.js"></script>
     <script src="popup.js"></script>
 </body>
 </html>
