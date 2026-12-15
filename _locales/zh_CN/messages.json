@@ -95,6 +95,9 @@
   "start": {
     "message": "开启"
   },
+  "stop": {
+    "message": "停止"
+  },
   "styleTitle": {
     "message": "字幕样式"
   },

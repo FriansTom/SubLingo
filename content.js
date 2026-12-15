@@ -449,6 +449,8 @@
     /* =========================================================
      * 5. 翻译
      * =======================================================*/
+    const TR_CACHE_MAX = 400;    // 译文缓存条数（FIFO）
+    const RECENT_MAX = 3000;     // 导出记录上限（约 2 小时字幕）
     const trCache = new Map();
 
     function cacheKey(t) {
@@ -678,21 +680,29 @@
         lastCaptionAt = Date.now();
     }
 
-    function record(original, translated, noRecord) {
+    /* cueAt：这句话在片中的"发声时刻"。
+       AI 识别路径由 handleAiCaption 传入已经扣掉 segMs+cost 的时间；
+       站内字幕 / 本地文件等非 AI 路径没有这个信息，回落到当前播放时间。
+       绝不能在 record() 里现取 videoEl.currentTime —— 那是"上屏时刻"，
+       比发声晚 3~11 秒，导出的 SRT 会整体滞后且和硬字幕对不上。 */
+    function record(original, translated, noRecord, cueAt) {
         /* 识别的中间结果不进导出记录，等最终版。
            noRecord 由调用链在入队时定下，不看运行时的 aiInterim——
            防抖队列会让中间结果的翻译晚于最终结果返回，届时标志已翻转。 */
         if (noRecord) return;
-        const t = videoEl && isFinite(videoEl.currentTime) ? videoEl.currentTime : 0;
+        const now = videoEl && isFinite(videoEl.currentTime) ? videoEl.currentTime : 0;
+        const t = (typeof cueAt === 'number' && isFinite(cueAt) && cueAt >= 0) ? cueAt : now;
         const last = recent[recent.length - 1];
-        if (last && last.text === original) { last.tr = translated || last.tr; }
-        else {
+        if (last && last.text === original) {
+            /* 同一句被重复记录：译文以更完整的为准，时间取更早的发声时刻 */
+            last.tr = translated || last.tr;
+            if (t < last.t) last.t = t;
+        } else {
             recent.push({ t, text: original, tr: translated || '' });
-            if (recent.length > 3000) recent.shift();
+            if (recent.length > RECENT_MAX) recent.shift();
         }
-        /* 识别出来的字幕同时进时间轴缓存：句中时间用 aiCueAt
-           （已经减掉识别延迟），而不是现在这个渲染时刻 */
-        if (aiActive && !replayCues) tlPush(aiCueAt || t, original, translated || '');
+        /* 识别出来的字幕同时进时间轴缓存，和导出用同一个发声时刻 */
+        if (aiActive && !replayCues) tlPush(t, original, translated || '');
     }
 
     function fmtTime(sec) {
@@ -706,8 +716,11 @@
 
     function buildSrt() {
         if (!recent.length) return '';
-        return recent.map((it, i) => {
-            const next = recent[i + 1];
+        /* 用户来回拖进度条时 recent 是按"出现顺序"记的，时间并不单调。
+           SRT 必须按时间升序、序号从 1 连续，导出前先排序。 */
+        const sorted = recent.slice().sort((a, b) => a.t - b.t);
+        return sorted.map((it, i) => {
+            const next = sorted[i + 1];
             const end = next ? Math.max(next.t, it.t + 0.6) : it.t + 2.4;
             const body = it.tr && it.tr !== it.text ? it.tr + '\n' + it.text : it.text;
             return `${i + 1}\n${fmtTime(it.t)} --> ${fmtTime(end)}\n${body}\n`;
@@ -1150,23 +1163,23 @@
      * =======================================================*/
     let debounceTimer = null;
 
-    function queueTranslate(text, noRecord) {
+    function queueTranslate(text, noRecord, cueAt) {
         clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => runTranslate(text, !!noRecord), S.debounceDelay);
+        debounceTimer = setTimeout(() => runTranslate(text, !!noRecord, cueAt), S.debounceDelay);
     }
 
-    async function runTranslate(text, noRecord) {
+    async function runTranslate(text, noRecord, cueAt) {
         const my = ++seq;
         if (isAlreadyTarget(text)) {
             render(text, '');
-            record(text, '', noRecord);
+            record(text, '', noRecord, cueAt);
             return;
         }
         const key = cacheKey(text);
         const cached = trCache.get(key);
         if (cached) {
             render(text, cached);
-            record(text, cached, noRecord);
+            record(text, cached, noRecord, cueAt);
             return;
         }
         /* 译文后补：先把原文放上屏，译文回来再替换成双语。
@@ -1191,9 +1204,9 @@
 
         if (!out) { render(text, ''); return; }
         trCache.set(key, out);
-        if (trCache.size > 400) trCache.delete(trCache.keys().next().value);
+        if (trCache.size > TR_CACHE_MAX) trCache.delete(trCache.keys().next().value);
         render(text, out);
-        record(text, out, noRecord);
+        record(text, out, noRecord, cueAt);
     }
 
     /* =========================================================
@@ -1233,12 +1246,15 @@
         const lag = Number(m.segMs || 0) + Number(m.cost || 0);
         if (lag > 1000) aiLagMs = Math.min(20000, Math.max(1500, lag));
         aiCueAt = Math.max(0, (videoEl && videoEl.currentTime || 0) - aiLagMs / 1000);
+        /* 异步翻译期间 aiCueAt 会被后续字幕覆盖，这里先拍一张快照传下去，
+           保证导出记录用的是本句的发声时刻。 */
+        const cueAt = aiCueAt;
 
         /* 这段文本没有页面 DOM 可依附，直接送入既有的翻译 → 渲染 → 导出管线。
            中间结果会不断被更新的版本顶掉，走防抖队列省掉多余的翻译请求；
            最终结果立即翻译（runTranslate 内部先上原文、译文后补）。 */
-        if (final === false) queueTranslate(t, true);
-        else runTranslate(t);
+        if (final === false) queueTranslate(t, true, cueAt);
+        else runTranslate(t, false, cueAt);
     }
 
     /* 「让位」模式：站内有字幕时把 AI 关掉，画面交回站内字幕。
@@ -1641,8 +1657,33 @@
     /* =========================================================
      * 11. 消息
      * =======================================================*/
+    /* 单一消息入口：action = 弹窗发起的请求（需要 respond），
+       type = 后台主动推送（无回包）。原来是两个独立监听器，职责边界模糊。 */
     chrome.runtime.onMessage.addListener((req, _sender, respond) => {
-        if (!req || typeof req !== 'object' || !req.action) return;
+        if (!req || typeof req !== 'object') return;
+
+        /* ---- 后台主动推送 ---- */
+        if (req.type === 'AI_CAPTION') {
+            handleAiCaption(req.text, req.final, req);
+            return;
+        }
+        if (req.type === 'AI_ELSEWHERE') {
+            showNotice('AI 字幕正在另一个标签页识别',
+                '「' + String(req.title || '') + '」· 想在本页使用，请点扩展图标重新开启');
+            return;
+        }
+        if (req.type === 'AI_STATE') {
+            aiStatus = req.state || null;
+            if (aiStatus && !aiStatus.running) {       // 后台已经停了，这里立刻清场
+                aiActive = false;
+                aiLastText = '';
+                if (hostEl && hostEl.style.display !== 'none') clearOverlay();
+            }
+            return;
+        }
+
+        /* ---- 弹窗请求 ---- */
+        if (!req.action) return;
         try {
             switch (req.action) {
                 case 'GET_STATUS':
@@ -1739,28 +1780,6 @@
     });
     window.addEventListener('resize', () => positionOverlay(true), { passive: true });
     window.addEventListener('scroll', () => positionOverlay(false), { passive: true, capture: true });
-
-    /* AI 识别的文本由后台推过来（不走 action 通道，避免和站点操作混在一起） */
-    chrome.runtime.onMessage.addListener(msg => {
-        if (!msg || typeof msg !== 'object') return;
-        if (msg.type === 'AI_CAPTION') {
-            handleAiCaption(msg.text, msg.final, msg);
-            return;
-        }
-        if (msg.type === 'AI_ELSEWHERE') {
-            showNotice('AI 字幕正在另一个标签页识别',
-                '「' + String(msg.title || '') + '」· 想在本页使用，请点扩展图标重新开启');
-            return;
-        }
-        if (msg.type === 'AI_STATE') {
-            aiStatus = msg.state || null;
-            if (aiStatus && !aiStatus.running) {       // 后台已经停了，这里立刻清场
-                aiActive = false;
-                aiLastText = '';
-                if (hostEl && hostEl.style.display !== 'none') clearOverlay();
-            }
-        }
-    });
 
     /* 一次只能捕获一个标签页，切到别的视频页时说明字幕在哪儿，
        免得用户在新页面上等一个永远不会来的字幕 */

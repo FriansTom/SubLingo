@@ -95,6 +95,9 @@
   "start": {
     "message": "Start"
   },
+  "stop": {
+    "message": "Stop"
+  },
   "styleTitle": {
     "message": "Caption style"
   },

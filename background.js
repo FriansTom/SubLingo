@@ -447,7 +447,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 
 chrome.tabs.onRemoved.addListener(async id => {
     const s = await getSession();
-    if (s.running && s.tabId === id) stopAI();
+    if (s.running && s.tabId === id) await stopAI();
 });
 
 /* 整页跳转（不是 SPA）时新页面里的脚本把当前地址当初始状态，

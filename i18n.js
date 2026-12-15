@@ -27,8 +27,16 @@ const I18N = (() => {
         const url = (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL)
             ? chrome.runtime.getURL(rel)
             : new URL(rel, document.baseURI).href;
-        const res = await fetch(url);
-        dict = await res.json();
+        try {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            /* 语言包为空/损坏时不要挂掉整个弹窗：保留上一版 dict（若有），
+               否则退回空字典，t() 会走 chrome.i18n.getMessage 兜底。 */
+            if (data && typeof data === 'object') dict = data;
+        } catch (e) {
+            console.warn('[SubLingo] 语言包加载失败，使用内置兜底文案：', lang, e);
+        }
         current = lang;
         document.documentElement.lang = (lang === 'zh_CN' ? 'zh-CN' : 'en');
     }

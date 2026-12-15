@@ -116,9 +116,9 @@ function collapseRepeat(text) {
             let out = '';
             let i = 0;
             while (i < t.length) {
-                const unit = t.substr(i, len);
+                const unit = t.slice(i, i + len);
                 let reps = 1;
-                while (unit.length === len && t.substr(i + reps * len, len) === unit) reps++;
+                while (unit.length === len && t.slice(i + reps * len, i + reps * len + len) === unit) reps++;
                 /* 纯标点的重复不能压：省略号 "……" 、破折号 "——" 都是正常写法 */
                 if (reps >= 3 && !/^[\s\p{P}]+$/u.test(unit)) {
                     out += unit;
@@ -251,15 +251,21 @@ function voiceThreshold() {
 
 /* ---------------- 推理 ---------------- */
 
+/* 30 秒补齐缓冲复用：每段推理都 new Float32Array(480000) 会产生约 1.9MB
+   垃圾，直播场景下几分钟就几百次 GC。这里只分配一次、逐段覆盖。 */
+const PAD_BUFFER = new Float32Array(SR * 30);
+
 async function transcribe(audio) {
     /* Whisper 的声学编码器固定吃 30 秒（3000 帧 mel）。短音频如果靠内部
        补零，补出来的静音会参与注意力计算，模型很容易把整段判成"没有语音"，
        于是输出 (music)/(♪)。显式补齐到 30 秒，让补零方式可控。 */
-    const target = SR * 30;
+    const target = PAD_BUFFER.length;
     let input = audio;
     if (audio.length < target) {
-        input = new Float32Array(target);
-        input.set(audio, 0);
+        /* 复用缓冲时必须先清零：上一段的尾部残留会变成假语音。 */
+        PAD_BUFFER.fill(0);
+        PAD_BUFFER.set(audio, 0);
+        input = PAD_BUFFER;
     }
     const opts = { task: 'transcribe', return_timestamps: false };
     const explicit = cfg.sourceLang && cfg.sourceLang !== 'auto' ? cfg.sourceLang : '';

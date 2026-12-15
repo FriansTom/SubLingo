@@ -21,6 +21,9 @@ const DEFAULTS = {
     azureKey: '',
     azureRegion: '',
     position: null,
+    /* 与 content.js 的 DEFAULTS 对齐：浮层宽度也是持久化设置，
+       恢复默认时要能被清掉（aiModel 只在弹窗侧使用，content 不需要） */
+    width: null,
     aiModel: 'base'
 };
 
@@ -73,11 +76,19 @@ function loadSettings() {
     });
 }
 
+/* 连续改多个设置项时，后一次调用会清掉前一次的定时器。
+   必须把待保存的 patch 累积起来，否则 120ms 内的前一次改动既不写
+   storage 也不发给内容脚本（例如快速改字体颜色再改原文开关）。 */
+let pendingPatch = {};
+
 function persist(patch) {
+    Object.assign(pendingPatch, patch);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-        chrome.storage.sync.set(patch);
-        sendToTab({ action: 'SETTINGS', settings: patch });
+        const batch = pendingPatch;
+        pendingPatch = {};
+        chrome.storage.sync.set(batch);
+        sendToTab({ action: 'SETTINGS', settings: batch });
     }, 120);
 }
 
@@ -385,10 +396,17 @@ function bindEvents() {
 
     // 恢复默认
     $('btn-reset').addEventListener('click', async () => {
+        /* 用户填的 key 属于凭据，不是"样式默认"。恢复默认不能把
+           DEFAULTS 里的示例 key 写回 storage，也不能清掉用户真实 key。 */
         const keepEnabled = settings.enabled;
-        settings = Object.assign({}, DEFAULTS, { enabled: keepEnabled });
+        const keepKeys = {
+            deeplKey: settings.deeplKey,
+            azureKey: settings.azureKey,
+            azureRegion: settings.azureRegion
+        };
+        settings = Object.assign({}, DEFAULTS, keepKeys, { enabled: keepEnabled });
         syncControls();
-        chrome.storage.sync.set(Object.assign({}, DEFAULTS, { enabled: keepEnabled }));
+        chrome.storage.sync.set(Object.assign({}, settings, { schemaVersion: SCHEMA_VERSION }));
         await sendToTab({ action: 'SETTINGS', resetPosition: true, settings: settings });
         const btn = $('btn-reset');
         btn.textContent = t('resetted');
@@ -468,7 +486,7 @@ function renderAi(s) {
     let text = t(AI_TEXT[st.status] || 'aiNotEnabled');
     if (st.status === 'downloading') text = t('aiDownloadPct', [st.progress || 0]);
     else if (st.status === 'listening') text = st.detail || t('aiListening');
-    else if (st.status === 'hint') text = st.detail || AI_TEXT.hint;
+    else if (st.status === 'hint') text = st.detail || t(AI_TEXT.hint);
     else if (st.status === 'error') text = st.detail || t('aiUnknownError');
     /* 一次只能捕获一个标签页，而且换标签必须重新点图标授权。
        在本页看到"监听中"却是别的标签在跑，很容易误判成没反应。 */
