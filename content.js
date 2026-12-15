@@ -834,8 +834,17 @@
         const r = videoEl.getBoundingClientRect();
         const min = minPlayerSize();
         if (r.width < min.w || r.height < min.h) return null;
-        if (r.bottom < 24 || r.top > window.innerHeight - 24) return null;
-        return r;
+        /* TikTok 连麦 / 分屏直播时，video 元素的 rect 可能比实际可见画面大，
+           底部甚至伸到视口外。若直接拿它算 p.y * height，字幕会被顶到屏幕底部
+           之外（只露出半截）。这里只取视口内的可见部分用于定位。 */
+        const top = Math.max(r.top, 0);
+        const bottom = Math.min(r.bottom, window.innerHeight);
+        if (bottom - top < min.h) return null;
+        if (bottom < 24 || top > window.innerHeight - 24) return null;
+        return {
+            left: r.left, top, width: r.width,
+            height: bottom - top, right: r.right, bottom
+        };
     }
 
     let lastPosKey = '';
@@ -857,7 +866,15 @@
             ? Math.round(Math.min(r.width * 0.98, Math.max(MIN_WIDTH, S.width))) + 'px'
             : 'max-content';
         hostEl.style.left = Math.round(r.left - mountBase.left + p.x * r.width) + 'px';
-        hostEl.style.top = Math.round(r.top - mountBase.top + p.y * r.height) + 'px';
+        /* 用户拖过的偏置可能落在视口外（尤其连麦画面比可见区域高时）。
+           r 已经是"视口内的可见视频矩形"，把浮层中心夹回这个范围，
+           再留半个浮层高的余量，保证整框都看得见。 */
+        const rawTop = r.top - mountBase.top + p.y * r.height;
+        const halfH = (hostEl.offsetHeight || 60) / 2;
+        const lo = r.top - mountBase.top + halfH + 4;
+        const hi = r.bottom - mountBase.top - halfH - 4;
+        const top = hi >= lo ? Math.min(hi, Math.max(lo, rawTop)) : (r.top + r.height / 2 - mountBase.top);
+        hostEl.style.top = Math.round(top) + 'px';
 
         const base = Math.max(13, Math.min(46, r.height * 0.034));
         hostEl.style.setProperty('--fs', (base * (S.fontSize / 100)).toFixed(1) + 'px');
