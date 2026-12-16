@@ -271,6 +271,9 @@ curl -H "Authorization: DeepL-Auth-Key <你的key>" https://api-free.deepl.com/v
 
 ## 📝 更新日志
 
+**v3.11.3**
+* 更名：扩展名称改为 **SubLingo 双语字幕 - 本地AI实时翻译·免登录**（英文 SubLingo Bilingual Subtitles - Local AI, No Login），突出本地 AI 与免登录两个核心差异点。
+
 **v3.11.2**
 * 修复：**TikTok 连麦 / 分屏直播时字幕跑出屏幕**。连麦画面的视频元素矩形比实际可见区域大，浮层按 86% 位置算到了视口外、只露出半截；现在定位只用视口内的可见视频区域，并把浮层夹回可见范围，双主播连线时也能完整显示。
 
