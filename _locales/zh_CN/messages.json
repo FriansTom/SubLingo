@@ -84,7 +84,7 @@
     "message": "推荐：中日韩、带背景音乐时也能用，单段约 5-8 秒"
   },
   "modelSmallTip": {
-    "message": "最准，但本机单线程推理较慢（10 秒以上），适合录播"
+    "message": "中文识别更准，但本机单线程推理较慢（10 秒以上），适合录播"
   },
   "aiIdle": {
     "message": "视频没有字幕时，识别语音并翻译"
@@ -199,6 +199,9 @@
   },
   "langZhCN": {
     "message": "简体中文"
+  },
+  "langZhTW": {
+    "message": "繁体中文"
   },
   "langEnUS": {
     "message": "English"
@@ -343,5 +346,11 @@
   },
   "diagTabFail": {
     "message": "tab: 读取失败"
+  },
+  "modelMedium": {
+    "message": "中文增强"
+  },
+  "modelMediumTip": {
+    "message": "中文识别率最高（Whisper medium q8），但下载约 780MB、单段推理常超 20 秒，仅适合录播"
   }
 }

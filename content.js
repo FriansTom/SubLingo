@@ -153,7 +153,7 @@
     const DEFAULTS = {
         enabled: true,
         sourceLang: 'auto',
-        targetLang: 'zh',
+        targetLang: 'zh-CN',
         fontSize: 100,
         originalScale: 68,
         lineCount: 2,
@@ -201,6 +201,10 @@
         o.debounceDelay = clampNum(o.debounceDelay, 100, 2000, 420);
         o.enabled = !!o.enabled;
         o.showOriginal = !!o.showOriginal;
+        /* 旧版把中文存成 zh，统一归一到简体中文 zh-CN，
+           避免升级后下拉框选不中、或翻译链拿到不确定的简繁字形。 */
+        if (o.sourceLang === 'zh') o.sourceLang = 'zh-CN';
+        if (o.targetLang === 'zh') o.targetLang = 'zh-CN';
         o.nativeMode = o.nativeMode === 'takeover' ? 'takeover' : 'yield';
         o.deeplKey = String(o.deeplKey || '').trim();
         o.azureKey = String(o.azureKey || '').trim();
@@ -480,12 +484,17 @@
         const s = scriptStats(text);
         const cjk = s.han + s.kana + s.hangul;
         if (cjk + s.latin === 0) return true;          // 纯数字 / 标点 / emoji，没什么可翻
-        const t = String(S.targetLang || 'zh').split('-')[0];
+        const rawT = String(S.targetLang || 'zh-CN');
+        const t = rawT.split('-')[0];
 
         if (t === 'zh') {
             // 出现谚文或假名 → 一定是韩/日文，必须翻
             if (s.hangul > 0 || s.kana > 0) return false;
-            return s.han > 0 && s.han >= s.latin;
+            if (!(s.han > 0 && s.han >= s.latin)) return false;
+            /* 目标为繁体中文时，简体文本仍要交给翻译后端做简→繁；
+               反过来目标为简体时，识别端已做字形归一，这里不再重复判定。 */
+            if (/tw|hant|hk|mo/i.test(rawT)) return false;
+            return true;
         }
         if (t === 'ja') {
             if (s.hangul > 0) return false;

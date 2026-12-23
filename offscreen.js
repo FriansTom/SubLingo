@@ -139,6 +139,7 @@ async function start(cfg) {
         baseUrl: chrome.runtime.getURL(''),
         model: cfg.model || 'base',
         sourceLang: cfg.sourceLang || 'auto',
+        chineseVariant: cfg.chineseVariant || 'zh-CN',
         sampleRate: capCtx.sampleRate,
         resampled: srMismatch
     });
@@ -175,7 +176,11 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     /* 识别运行中切换源语言：直接转发给 worker 更新 Whisper 的 language 参数 */
     if (msg.type === 'OFFSCREEN_LANG') {
         if (worker && running) {
-            worker.postMessage({ type: 'LANG', sourceLang: String(msg.sourceLang || 'auto') });
+            worker.postMessage({
+                type: 'LANG',
+                sourceLang: String(msg.sourceLang || 'auto'),
+                chineseVariant: msg.chineseVariant || 'zh-CN'
+            });
             respond({ ok: true });
         } else {
             respond({ ok: false });

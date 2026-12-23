@@ -3,7 +3,7 @@
 const DEFAULTS = {
     enabled: true,
     sourceLang: 'auto',
-    targetLang: 'zh',
+    targetLang: 'zh-CN',
     fontSize: 100,
     originalScale: 68,
     lineCount: 2,
@@ -122,6 +122,9 @@ function updateFill(input) {
 
 function syncControls() {
     $('power').checked = !!settings.enabled;
+    /* 旧版把中文存成 zh，归一到 zh-CN 才能选中「简体中文」选项 */
+    if (settings.sourceLang === 'zh') settings.sourceLang = 'zh-CN';
+    if (settings.targetLang === 'zh') settings.targetLang = 'zh-CN';
     $('source-lang').value = settings.sourceLang;
     $('target-lang').value = settings.targetLang;
     $('font-size').value = settings.fontSize;
@@ -259,8 +262,10 @@ function bindEvents() {
         const src = settings.sourceLang === 'auto' ? 'en' : settings.sourceLang;
         const tgt = settings.targetLang;
         settings.sourceLang = tgt;
-        settings.targetLang = src === tgt ? 'zh' : src;
-        if (settings.sourceLang === settings.targetLang) settings.targetLang = tgt === 'zh' ? 'en' : 'zh';
+        settings.targetLang = src === tgt ? 'zh-CN' : src;
+        if (settings.sourceLang === settings.targetLang) {
+            settings.targetLang = /^zh/i.test(tgt) ? 'en' : 'zh-CN';
+        }
         syncControls();
         persist({ sourceLang: settings.sourceLang, targetLang: settings.targetLang });
     });

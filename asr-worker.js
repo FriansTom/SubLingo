@@ -16,6 +16,21 @@
  * =======================================================*/
 
 import { env, pipeline } from './vendor/transformers.min.js';
+import { Converter as T2CNConverter } from './vendor/zhconv-t2cn.js';
+
+/* Whisper 的 language='zh' 只决定"按中文识别"，不决定输出简体还是繁体：
+   同一段普通话可能这次出简体、下次出繁体。这里用 OpenCC 词表做确定性
+   字形转换，保证用户选简体就一直是简体、选繁体就一直是繁体。
+   繁→简模块 109KB 常驻；简→繁模块 1.1MB 仅选繁体时按需加载。 */
+const t2cn = T2CNConverter({ from: 't', to: 'cn' });
+let cn2t = null;
+async function getCn2t() {
+    if (!cn2t) {
+        const mod = await import('./vendor/zhconv-cn2t.js');
+        cn2t = mod.Converter({ from: 'cn', to: 't' });
+    }
+    return cn2t;
+}
 
 const SR = 16000;
 const FRAME_MS = 100;          // Worklet 每批 100ms
@@ -41,14 +56,17 @@ const INTERIM_COST_MAX = 2200; // 推理均耗超过这个值就不再做中间�
 const MODELS = {
     tiny: 'onnx-community/whisper-tiny',
     base: 'onnx-community/whisper-base',
-    small: 'onnx-community/whisper-small'
+    small: 'onnx-community/whisper-small',
+    /* 中文识别率明显更高（small 的中文错字率约为 base 的一半），
+       但纯 CPU 单线程更慢，适合录播或对准确率要求高的场景。 */
+    medium: 'Xenova/whisper-medium'
 };
 
 let asr = null;
 let ready = false;
 let busy = false;
 
-let cfg = { model: 'base', sourceLang: 'auto', baseUrl: '' };
+let cfg = { model: 'base', sourceLang: 'auto', chineseVariant: 'zh-CN', baseUrl: '' };
 
 let speech = [];               // 当前语音段的 PCM 分片
 let speechSamples = 0;
@@ -270,13 +288,32 @@ async function transcribe(audio) {
     const opts = { task: 'transcribe', return_timestamps: false };
     const explicit = cfg.sourceLang && cfg.sourceLang !== 'auto' ? cfg.sourceLang : '';
     const lang = explicit || langHint;
-    if (lang) opts.language = lang;
+    /* Whisper 只认 zh / zh-CN / zh-TW 都归一到 zh（它不区分简繁字形） */
+    if (lang) opts.language = String(lang).split('-')[0].toLowerCase();
 
     const t0 = performance.now();
     const out = await asr(input, opts);
     const cost = Math.round(performance.now() - t0);
-    const text = normalize(out && out.text);
+    let text = normalize(out && out.text);
+    text = await normalizeChinese(text, lang);
     return { text, cost, explicit: !!explicit, lang: lang || 'auto' };
+}
+
+/* 把 Whisper 的中文输出统一成用户选的简体 / 繁体字形。
+   只在识别语言是中文（或 auto 且文本以汉字为主）时转换，
+   避免误伤英文、日文、韩文字幕。 */
+async function normalizeChinese(text, lang) {
+    if (!text) return text;
+    const isZhLang = /^zh/i.test(lang || '');
+    if (!isZhLang) {
+        // auto 模式：汉字明显多于拉丁字母、且没有假名/谚文时才当作中文
+        if (lang && lang !== 'auto') return text;
+        const han = (text.match(/[\u3400-\u9fff]/g) || []).length;
+        const other = (text.match(/[a-zA-Z\u3040-\u30ff\uac00-\ud7af]/g) || []).length;
+        if (!han || han < other) return text;
+    }
+    const conv = cfg.chineseVariant === 'zh-TW' ? await getCn2t() : t2cn;
+    return normalize(conv(text));
 }
 
 /* 连续几段都只有音乐/噪音时，把原因告诉用户，
@@ -595,6 +632,7 @@ self.onmessage = ev => {
         cfg = {
             model: m.model || 'base',
             sourceLang: m.sourceLang || 'auto',
+            chineseVariant: m.chineseVariant || 'zh-CN',
             baseUrl: m.baseUrl || ''
         };
         init();
@@ -613,15 +651,17 @@ self.onmessage = ev => {
        否则中文音频还会被上一个语种识别成英文幻觉，和画面完全对不上。 */
     if (m.type === 'LANG') {
         const next = String(m.sourceLang || 'auto');
-        if (next !== cfg.sourceLang) {
+        const variant = m.chineseVariant || (next === 'zh-TW' ? 'zh-TW' : 'zh-CN');
+        if (next !== cfg.sourceLang || variant !== cfg.chineseVariant) {
             cfg.sourceLang = next;
+            cfg.chineseVariant = variant;
             langHint = '';
             gen++;
             pending = [];
             lastSentText = '';
             silentStreak = 0;
             reportedQuiet = false;
-            post('LOG', { line: 'lang set=' + next });
+            post('LOG', { line: 'lang set=' + next + ' variant=' + variant });
             post('STATUS', {
                 status: 'listening',
                 detail: (next === 'auto' ? '自动检测' : '源语言 ' + next) + ' · 已切换',

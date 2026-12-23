@@ -158,6 +158,7 @@ async function startAI(tabId, model, streamId) {
     }
 
     const cfg = await chrome.storage.sync.get(['sourceLang', 'targetLang']);
+    const chineseVariant = cfg.sourceLang === 'zh-TW' ? 'zh-TW' : 'zh-CN';
 
     const res = await chrome.runtime.sendMessage({
         type: 'OFFSCREEN_START',
@@ -165,7 +166,8 @@ async function startAI(tabId, model, streamId) {
         streamId,
         tabId,
         model: model || 'base',
-        sourceLang: cfg.sourceLang || 'auto'
+        sourceLang: cfg.sourceLang || 'auto',
+        chineseVariant
     });
 
     if (!res || !res.ok) {
@@ -273,10 +275,12 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
                 const s = await getSession();
                 if (!s.running) { respond({ ok: false }); return; }
                 try {
+                    const src = String(msg.sourceLang || 'auto');
                     const r = await chrome.runtime.sendMessage({
                         type: 'OFFSCREEN_LANG',
                         target: 'offscreen',
-                        sourceLang: String(msg.sourceLang || 'auto')
+                        sourceLang: src,
+                        chineseVariant: src === 'zh-TW' ? 'zh-TW' : 'zh-CN'
                     });
                     await log('SET_LANG ' + msg.sourceLang + ' ok=' + !!(r && r.ok));
                     respond({ ok: !!(r && r.ok) });
@@ -396,7 +400,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 
                 let qs = 'api-version=3.0&to=' + encodeURIComponent(azureTargetLang(msg.targetLang));
                 const sl = String(msg.sourceLang || '').trim();
-                if (sl && sl !== 'auto') qs += '&from=' + encodeURIComponent(sl.split('-')[0]);
+                if (sl && sl !== 'auto') qs += '&from=' + encodeURIComponent(azureTargetLang(sl));
 
                 const ctrl = new AbortController();
                 const timer = setTimeout(() => ctrl.abort(), 8000);
@@ -430,12 +434,18 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
                 const key = String(msg.key || '').trim();
                 if (!key) { respond({ ok: false, error: 'no key' }); return; }
                 const host = key.endsWith(':fx') ? 'api-free.deepl.com' : 'api.deepl.com';
+                /* DeepL 用 ZH 表示简体、ZH-HANT 表示繁体，不认 zh-CN / zh-TW */
+                const deeplLang = code => {
+                    const u = String(code || '').toUpperCase();
+                    if (/^ZH/.test(u)) return /HANT|TW|HK|MO/.test(u) ? 'ZH-HANT' : 'ZH';
+                    return u;
+                };
                 const body = {
                     text: [String(msg.text || '')],
-                    target_lang: String(msg.targetLang || 'zh').toUpperCase()
+                    target_lang: deeplLang(msg.targetLang || 'zh-CN')
                 };
                 const sl = String(msg.sourceLang || '').trim();
-                if (sl && sl !== 'auto') body.source_lang = sl.toUpperCase();
+                if (sl && sl !== 'auto') body.source_lang = deeplLang(sl);
 
                 const ctrl = new AbortController();
                 const timer = setTimeout(() => ctrl.abort(), 8000);

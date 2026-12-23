@@ -84,7 +84,7 @@
     "message": "Recommended: works for CJK and music; about 5–8 s per segment"
   },
   "modelSmallTip": {
-    "message": "Most accurate but slower (10 s+ per segment); best for recorded video"
+    "message": "Better Chinese accuracy, but slower on CPU (10s+ per segment); best for recorded video"
   },
   "aiIdle": {
     "message": "Transcribes and translates speech when no captions exist"
@@ -199,6 +199,9 @@
   },
   "langZhCN": {
     "message": "Chinese (Simplified)"
+  },
+  "langZhTW": {
+    "message": "Chinese (Traditional)"
   },
   "langEnUS": {
     "message": "English"
@@ -343,5 +346,11 @@
   },
   "diagTabFail": {
     "message": "tab: read failed"
+  },
+  "modelMedium": {
+    "message": "CN Boost"
+  },
+  "modelMediumTip": {
+    "message": "Best Chinese accuracy (Whisper medium q8); ~780MB download and 20s+ per segment, recorded video only"
   }
 }
