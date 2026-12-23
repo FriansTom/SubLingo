@@ -238,11 +238,20 @@ function bindEvents() {
     // 字幕翻译语言
     ['source-lang', 'target-lang'].forEach(id => {
         $(id).addEventListener('change', () => {
-            settings[id === 'source-lang' ? 'sourceLang' : 'targetLang'] = $(id).value;
+            const isSource = id === 'source-lang';
+            settings[isSource ? 'sourceLang' : 'targetLang'] = $(id).value;
             persist({
                 sourceLang: settings.sourceLang,
                 targetLang: settings.targetLang
             });
+            /* Whisper worker 只在启动时读一次 sourceLang。识别运行中改源语言，
+               必须主动通知它更新，否则中文音频仍按旧语种（auto/英文）识别，
+               输出与画面不符的英文幻觉，还会被 isAlreadyTarget 当成"已是目标语言"
+               跳过翻译，变成单行英文、没有双语。 */
+            if (isSource && aiState && aiState.running) {
+                chrome.runtime.sendMessage({ type: 'AI_SET_LANG', sourceLang: settings.sourceLang })
+                    .catch(() => {});
+            }
         });
     });
 

@@ -172,6 +172,17 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
         return true;
     }
 
+    /* 识别运行中切换源语言：直接转发给 worker 更新 Whisper 的 language 参数 */
+    if (msg.type === 'OFFSCREEN_LANG') {
+        if (worker && running) {
+            worker.postMessage({ type: 'LANG', sourceLang: String(msg.sourceLang || 'auto') });
+            respond({ ok: true });
+        } else {
+            respond({ ok: false });
+        }
+        return;
+    }
+
     /* 页面切换：音频流不用重建（tabCapture 绑的是标签页），
        只需要让 worker 丢掉上一场的缓冲和在途结果。 */
     if (msg.type === 'OFFSCREEN_RESET') {

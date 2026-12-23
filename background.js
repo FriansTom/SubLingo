@@ -266,6 +266,26 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
             (async () => respond({ ok: true, state: await stopAI() }))();
             return true;
 
+        /* 识别运行中切换源语言：转发给 offscreen → worker，
+           让 Whisper 立刻用新语种识别，不必停掉重开音频流。 */
+        case 'AI_SET_LANG':
+            (async () => {
+                const s = await getSession();
+                if (!s.running) { respond({ ok: false }); return; }
+                try {
+                    const r = await chrome.runtime.sendMessage({
+                        type: 'OFFSCREEN_LANG',
+                        target: 'offscreen',
+                        sourceLang: String(msg.sourceLang || 'auto')
+                    });
+                    await log('SET_LANG ' + msg.sourceLang + ' ok=' + !!(r && r.ok));
+                    respond({ ok: !!(r && r.ok) });
+                } catch (e) {
+                    respond({ ok: false, error: String((e && e.message) || e) });
+                }
+            })();
+            return true;
+
         /* 内容脚本发现路由变了（换直播间 / 换视频）——这是 SPA 导航，
            tabs.onUpdated 不会触发，必须由页面自己报上来。 */
         case 'AI_NAV':

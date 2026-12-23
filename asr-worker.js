@@ -608,6 +608,28 @@ self.onmessage = ev => {
         commit(true);
         return;
     }
+    /* 识别运行中切换源语言：更新 Whisper 的 language 参数，
+       清掉 auto 模式下锁定的旧语种提示，并作废在途推理结果。
+       否则中文音频还会被上一个语种识别成英文幻觉，和画面完全对不上。 */
+    if (m.type === 'LANG') {
+        const next = String(m.sourceLang || 'auto');
+        if (next !== cfg.sourceLang) {
+            cfg.sourceLang = next;
+            langHint = '';
+            gen++;
+            pending = [];
+            lastSentText = '';
+            silentStreak = 0;
+            reportedQuiet = false;
+            post('LOG', { line: 'lang set=' + next });
+            post('STATUS', {
+                status: 'listening',
+                detail: (next === 'auto' ? '自动检测' : '源语言 ' + next) + ' · 已切换',
+                progress: 100
+            });
+        }
+        return;
+    }
     /* 换页面了：把缓冲里的旧音频、语种锁定、判重状态全部作废。
        少了这一步，切换直播后会先冒出 1~2 条上一个主播的话。 */
     if (m.type === 'RESET') {
